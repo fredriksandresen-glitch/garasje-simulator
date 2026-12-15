@@ -1,4 +1,5 @@
-import ArkPlan from './ArkPlan.jsx';
+import {arkGrid,arkRooms,arkDefaults,arkLoads,distributeArk} from "./arkPlan.js";
+
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -20,6 +21,7 @@ import {
   X
 } from "lucide-react";
 import "./styles.css";
+import "./ark.css";
 
 const Container3DScene = lazy(() => import("./Container3DView.jsx"));
 
@@ -473,34 +475,44 @@ function buildArchitecturalWarehouseReport(container, settings) {
 
 function App() {
   const [planningMode, setPlanningMode] = usePersistentState("planningMode", "study");
-  const [selectedStudyContainers, setSelectedStudyContainers] = usePersistentState("selectedStudyContainers", ["iso15", "iso15hh"]);
-  const [heightLimit, setHeightLimit] = usePersistentState("heightLimit", 6.3);
-  const [stackLimit, setStackLimit] = usePersistentState("stackLimit", 4);
-  const [halfHeightStackLimit, setHalfHeightStackLimit] = usePersistentState("halfHeightStackLimit", 6);
-  const [wallClearance, setWallClearance] = usePersistentState("wallClearance", 0.5);
-  const [doorClearance, setDoorClearance] = usePersistentState("doorClearance", 0.9);
-  const [aisleGap, setAisleGap] = usePersistentState("aisleGap", 0.8);
-  const [reserveTransportAisle, setReserveTransportAisle] = usePersistentState("reserveTransportAisle", false);
-  const [transportAisleSideClearance, setTransportAisleSideClearance] = usePersistentState("transportAisleSideClearance", 0.5);
-  const [useLager2Extension, setUseLager2Extension] = usePersistentState("useLager2Extension", true);
-  const [includeMarkedAreas, setIncludeMarkedAreas] = usePersistentState("includeMarkedAreas", false);
-  const [rotateContainers, setRotateContainers] = usePersistentState("rotateContainers", false);
-  const [containerGrossLimit, setContainerGrossLimit] = usePersistentState("containerGrossLimit", 24000);
-  const [containerDoseLimit, setContainerDoseLimit] = usePersistentState("containerDoseLimit", 2);
-  const [trailerLimit, setTrailerLimit] = usePersistentState("trailerLimit", 30000);
-  const [rotateSteelBoxes, setRotateSteelBoxes] = usePersistentState("rotateSteelBoxes", false);
-  const [optimizeSteelOrientation, setOptimizeSteelOrientation] = usePersistentState("optimizeSteelOrientation", true);
-  const [drumPackLimit, setDrumPackLimit] = usePersistentState("drumPackLimit", 12);
-  const [steelPackLimit, setSteelPackLimit] = usePersistentState("steelPackLimit", 1);
-  const [kokillePackLimit, setKokillePackLimit] = usePersistentState("kokillePackLimit", 4);
-  const [drumWeight, setDrumWeight] = usePersistentState("drumWeight", 330);
-  const [steelWeight, setSteelWeight] = usePersistentState("steelWeight", 3000);
-  const [kokilleWeight, setKokilleWeight] = usePersistentState("kokilleWeight", 1800);
-  const [drumDose, setDrumDose] = usePersistentState("drumDose", 0.12);
-  const [steelDose, setSteelDose] = usePersistentState("steelDose", 0.35);
-  const [kokilleDose, setKokilleDose] = usePersistentState("kokilleDose", 0.8);
-  const [customLoads, setCustomLoads] = usePersistentState("customLoads", { drum210: 0, steel1: 100, steel2: 20, steel3: 0, steel4: 0, kokille: 0 });
-  const [activeConstraints, setActiveConstraints] = usePersistentState("activeConstraints", []);
+  return <Simulator key={planningMode==="ark"?"ark":"original"} planningMode={planningMode} setPlanningMode={setPlanningMode}/>;
+}
+function Simulator({planningMode,setPlanningMode}){
+  const ark=planningMode==="ark";
+  const types=ark?{...loadTypes,steel2:{...loadTypes.steel2,label:"Nye stålkasser · variant 2",drumEq:6},legacy:{...loadTypes.steel2,label:"Eksisterende stålkasser",shortLabel:"Eks.",drumEq:6}}:loadTypes;
+  function useSetting(key,fallback){
+    return usePersistentState(ark?"ark2-"+key:key,ark?(arkDefaults[key]??fallback):fallback);
+  }
+  const [reserved,setReserved]=useSetting("reserved",[]);
+  const [showSelection,setShowSelection]=useState(false);
+  const [selectedStudyContainers, setSelectedStudyContainers] = useSetting("selectedStudyContainers", ["iso15", "iso15hh"]);
+  const [heightLimit, setHeightLimit] = useSetting("heightLimit", 6.3);
+  const [stackLimit, setStackLimit] = useSetting("stackLimit", 4);
+  const [halfHeightStackLimit, setHalfHeightStackLimit] = useSetting("halfHeightStackLimit", 6);
+  const [wallClearance, setWallClearance] = useSetting("wallClearance", 0.5);
+  const [doorClearance, setDoorClearance] = useSetting("doorClearance", 0.9);
+  const [aisleGap, setAisleGap] = useSetting("aisleGap", 0.8);
+  const [reserveTransportAisle, setReserveTransportAisle] = useSetting("reserveTransportAisle", false);
+  const [transportAisleSideClearance, setTransportAisleSideClearance] = useSetting("transportAisleSideClearance", 0.5);
+  const [useLager2Extension, setUseLager2Extension] = useSetting("useLager2Extension", true);
+  const [includeMarkedAreas, setIncludeMarkedAreas] = useSetting("includeMarkedAreas", false);
+  const [rotateContainers, setRotateContainers] = useSetting("rotateContainers", false);
+  const [containerGrossLimit, setContainerGrossLimit] = useSetting("containerGrossLimit", 24000);
+  const [containerDoseLimit, setContainerDoseLimit] = useSetting("containerDoseLimit", 2);
+  const [trailerLimit, setTrailerLimit] = useSetting("trailerLimit", 30000);
+  const [rotateSteelBoxes, setRotateSteelBoxes] = useSetting("rotateSteelBoxes", false);
+  const [optimizeSteelOrientation, setOptimizeSteelOrientation] = useSetting("optimizeSteelOrientation", true);
+  const [drumPackLimit, setDrumPackLimit] = useSetting("drumPackLimit", 12);
+  const [steelPackLimit, setSteelPackLimit] = useSetting("steelPackLimit", 1);
+  const [kokillePackLimit, setKokillePackLimit] = useSetting("kokillePackLimit", 4);
+  const [drumWeight, setDrumWeight] = useSetting("drumWeight", 330);
+  const [steelWeight, setSteelWeight] = useSetting("steelWeight", 3000);
+  const [kokilleWeight, setKokilleWeight] = useSetting("kokilleWeight", 1800);
+  const [drumDose, setDrumDose] = useSetting("drumDose", 0.12);
+  const [steelDose, setSteelDose] = useSetting("steelDose", 0.35);
+  const [kokilleDose, setKokilleDose] = useSetting("kokilleDose", 0.8);
+  const [customLoads, setCustomLoads] = useSetting("customLoads", { drum210: 0, steel1: 100, steel2: 20, steel3: 0, steel4: 0, kokille: 0 });
+  const [activeConstraints, setActiveConstraints] = useSetting("activeConstraints", []);
   const [showConstraintMenu, setShowConstraintMenu] = useState(false);
 
   useEffect(() => {
@@ -513,6 +525,9 @@ function App() {
     current.includes(key) ? current.filter((item) => item !== key) : [...current, key]
   ));
 
+  const layoutKey=JSON.stringify([selectedContainerKeys,wallClearance,doorClearance,aisleGap,reserveTransportAisle,transportAisleSideClearance,rotateContainers]);
+  const previousLayout=useRef(layoutKey);
+  useEffect(()=>{if(ark&&previousLayout.current!==layoutKey)setReserved([]);previousLayout.current=layoutKey},[layoutKey,ark]);
   const model = useMemo(() => {
     const containerCandidates = selectedContainerKeys.length > 0
       ? selectedContainerKeys.map((key) => containerTypes[key])
@@ -536,10 +551,10 @@ function App() {
     const planWidth = 16.85 * 2 + separatorWidth;
     const planLength = 34;
 
-    const roomModels = rooms.map((room) => {
-      const storageLength = room.key === "lager2" && useLager2Extension ? room.extendedLength : room.usableLength;
-      const displayLength = room.key === "lager1" ? room.baseLength : room.extendedLength;
-      const grid = buildRoomSlotGrid({ room, storageLength, containerPlacement, wallClearance, doorClearance, aisleGap, includeMarkedAreas, transportAisleWidth });
+    const roomModels = (ark?arkRooms.filter(r=>useLager2Extension||r.key!=='lager3'):rooms).map((room) => {
+      const storageLength = ark?room.usableLength:room.key === "lager2" && useLager2Extension ? room.extendedLength : room.usableLength;
+      const displayLength = ark?room.usableLength:room.key === "lager1" ? room.baseLength : room.extendedLength;
+      const grid = (ark?arkGrid:buildRoomSlotGrid)({ room, reserved, storageLength, containerPlacement, wallClearance, doorClearance, aisleGap, includeMarkedAreas, transportAisleWidth });
       const blockedSlots = grid.slots.filter((slot) => slot.blocked);
       const availableSlots = grid.slots.filter((slot) => !slot.blocked);
       const floorSlots = availableSlots.length;
@@ -562,7 +577,7 @@ function App() {
         transportAisle: grid.transportAisle,
         effectiveArea: grid.effectiveArea,
         leftPct: (room.x / planWidth) * 100,
-        topPct: ((planLength - displayLength) / planLength) * 100,
+        topPct: ((planLength - (room.y||0) - displayLength) / planLength) * 100,
         widthPct: (room.width / planWidth) * 100,
         heightPct: (displayLength / planLength) * 100
       };
@@ -570,15 +585,15 @@ function App() {
 
     const totalFloorSlots = roomModels.reduce((sum, room) => sum + room.floorSlots, 0);
     const totalFootprintArea = roomModels.reduce((sum, room) => sum + room.effectiveArea, 0);
-    const customNeed = Object.entries(customLoads).reduce((sum, [key, quantity]) => sum + quantity * loadTypes[key].drumEq, 0);
+    const customNeed = Object.entries(customLoads).reduce((sum, [key, quantity]) => sum + quantity * types[key].drumEq, 0);
     const totalNeed = customNeed;
     const weights = { drum210: drumWeight, steel1: steelWeight, steel2: steelWeight, steel3: steelWeight, steel4: steelWeight, kokille: kokilleWeight };
     const doses = { drum210: drumDose, steel1: steelDose, steel2: steelDose, steel3: steelDose, steel4: steelDose, kokille: kokilleDose };
     const packLimits = { drum: drumPackLimit, steel: steelPackLimit, kokille: kokillePackLimit };
 
-    const loadRows = Object.entries(loadTypes).map(([key, load]) => {
-      const packageWeight = weights[key];
-      const packageDose = doses[key];
+    const loadRows = Object.entries(types).map(([key, load]) => {
+      const packageWeight = weights[key==='legacy'?'steel2':key];
+      const packageDose = doses[key==='legacy'?'steel2':key];
       const orientationMode = load.shareKey === "steel"
         ? optimizeSteelOrientation ? "auto" : rotateSteelBoxes ? "rotated" : "straight"
         : "auto";
@@ -589,7 +604,7 @@ function App() {
         const usePackingLimit = activeConstraints.includes(packingConstraintKey);
         const useWeightLimit = activeConstraints.includes("grossWeight");
         const useDoseLimit = activeConstraints.includes("dose");
-        const packingLimited = fit.compatible ? Math.min(usePackingLimit ? packLimits[load.packKey] : physicalPackLimit, physicalPackLimit) : 0;
+        const packingLimited = fit.compatible && key==='legacy' ? Math.min(1,physicalPackLimit) : fit.compatible ? Math.min(usePackingLimit ? packLimits[load.packKey] : physicalPackLimit, physicalPackLimit) : 0;
         const weightLimited = useWeightLimit
           ? Math.max(0, Math.floor((containerGrossLimit - candidate.tare) / Math.max(1, packageWeight)))
           : Infinity;
@@ -601,6 +616,7 @@ function App() {
         if (!usePackingLimit && limiting.key === "packing") {
           limiting = { key: "packing", label: "Fysisk kapasitet", hint: "Bestemt av innvendige mål og orientering" };
         }
+        if (key==="legacy" && perContainer===1) limiting={key:"packing",label:"Eksisterende kasse",hint:"Rev07 forutsetter én per container"};
         const packageVolume = load.size.length * load.size.width * load.size.height;
         const usableVolume = candidate.usableLength * candidate.usableWidth * candidate.usableHeight;
         return {
@@ -664,7 +680,8 @@ function App() {
     const activeLoadRows = loadRows.filter((row) => row.requestedDrumEq > 0);
     const requiredContainers = activeLoadRows.reduce((sum, row) => sum + row.containersNeeded, 0);
     const requiredFloorSlots = activeLoadRows.reduce((sum, row) => sum + row.floorSlotsNeeded, 0);
-    const visualQueue = buildFloorStackQueue(activeLoadRows, totalFloorSlots);
+    const queue = buildFloorStackQueue(activeLoadRows, totalFloorSlots);
+    const visualQueue = ark?distributeArk(roomModels,queue):queue;
     let visualOffset = 0;
     const visualRoomModels = roomModels.map((room) => {
       const { slots, nextOffset } = buildRoomVisualSlots({
@@ -685,6 +702,7 @@ function App() {
 
     return {
       container,
+      ark, toggleSlot:ark?(key)=>setReserved(old=>old.includes(key)?old.filter(v=>v!==key):[...old,key]):null,
       containerCandidates,
       containerPlacement,
       containerRotated: rotateContainers,
@@ -706,7 +724,7 @@ function App() {
       mixedCoverage: totalFloorSlots / Math.max(1, requiredFloorSlots)
     };
   }, [
-    heightLimit,
+    ark,reserved,heightLimit,
     stackLimit,
     halfHeightStackLimit,
     selectedContainerKeys,
@@ -769,7 +787,7 @@ function App() {
             <p className="eyebrow">Lagerbygg III</p>
             <h1>Radioaktivt avfall: lager- og containersimulator</h1>
           </div>
-          {planningMode === "custom" && <div className={model.mixedCoverage >= 1 ? "score good" : "score warn"}>
+          {(planningMode === "custom" || ark) && <div className={model.mixedCoverage >= 1 ? "score good" : "score warn"}>
             <div className="score-label">
               Lastdekning
               <span className="info-dot" tabIndex="0">
@@ -784,11 +802,11 @@ function App() {
         <nav className="mode-tabs" aria-label="Planleggingsmodus">
           <button type="button" className={planningMode === "ark" ? "active" : ""} onClick={() => setPlanningMode("ark")}>Fri last – ARK</button>
           <button type="button" className={planningMode === "study" ? "active" : ""} onClick={() => setPlanningMode("study")}>Containerstudie</button>
-          <button type="button" className={planningMode === "custom" ? "active" : ""} disabled={selectedContainerKeys.length === 0} onClick={() => setPlanningMode("custom")}>Fri lastkombinasjon</button>
+          <button type="button" className={planningMode === "custom" ? "active" : ""} disabled={!ark && selectedContainerKeys.length === 0} onClick={() => setPlanningMode("custom")}>Fri lastkombinasjon</button>
           <button type="button" className={planningMode === "stack" ? "active" : ""} onClick={() => setPlanningMode("stack")}>Stableanalyse</button>
         </nav>
 
-        {planningMode === "ark" ? <ArkPlan useSaved={usePersistentState} /> : planningMode === "study" ? <ContainerStudy selectedContainerKeys={selectedContainerKeys} onToggleContainer={toggleStudyContainer} onContinue={() => setPlanningMode("custom")} /> : planningMode === "stack" ? <StackingAnalysis /> : <>
+        {planningMode === "study" ? <ContainerStudy selectedContainerKeys={selectedContainerKeys} onToggleContainer={toggleStudyContainer} onContinue={() => setPlanningMode("custom")} /> : planningMode === "stack" ? <StackingAnalysis /> : <>
         <section className="summary-grid">
           <SummaryCard icon={<Warehouse />} label="Lagerkapasitet" value={model.totalFloorSlots} unit="gulvplasser" />
           <SummaryCard icon={<Boxes />} label="Blandet behov" value={model.requiredFloorSlots} unit="gulvplasser" />
@@ -798,6 +816,11 @@ function App() {
 
         <div className="workspace">
           <aside className="controls" aria-label="Simuleringsparametere">
+            {ark&&<div className="ark-presets">
+              <button onClick={()=>{setCustomLoads(arkLoads);setSelectedStudyContainers(arkDefaults.selectedStudyContainers);setHeightLimit(5.8);setHalfHeightStackLimit(4);setWallClearance(.6);setDoorClearance(.6);setAisleGap(.3);setReserveTransportAisle(false);setRotateContainers(true);setIncludeMarkedAreas(false);setUseLager2Extension(true);setActiveConstraints(arkDefaults.activeConstraints);setSteelPackLimit(2);setKokillePackLimit(4);setDrumPackLimit(12);setOptimizeSteelOrientation(true);setReserved([])}}>Rev07</button>
+              <button onClick={()=>setCustomLoads({...arkLoads,drum210:3000,steel2:0,legacy:0,kokille:0})}>3 000 tønner</button>
+              <button onClick={()=>setCustomLoads(Object.fromEntries(Object.keys(types).map(k=>[k,0])))}>Tøm last</button>
+            </div>}
             <PanelTitle icon={<Settings2 />} title="Bygg og logistikk" />
             <Slider label="Fri stablehøyde" value={heightLimit} min={4.5} max={10} step={0.1} unit="m" onChange={setHeightLimit} />
             <div className="container-note">
@@ -819,14 +842,15 @@ function App() {
               {reserveTransportAisle && <div>{model.transportContainerWidth.toFixed(3)} m containerbredde + 2 × {transportAisleSideClearance.toFixed(2)} m slingring. Feltet vises i plantegningen og trekkes fra kapasiteten.</div>}
             </div>
             <Slider label="Veggklarering" value={wallClearance} min={0} max={1.5} step={0.1} unit="m" onChange={setWallClearance} />
-            <Toggle label="Ta med rosa felt i Lager 2" checked={useLager2Extension} onChange={setUseLager2Extension} />
+            <Toggle label={ark?"Ta med Lager 3":"Ta med rosa felt i Lager 2"} checked={useLager2Extension} onChange={setUseLager2Extension} />
             <Toggle label="Ta med gule slusefelt som lagerareal" checked={includeMarkedAreas} onChange={setIncludeMarkedAreas} />
 
             <PanelTitle icon={<Shield />} title="Container og grenser" />
             <div className="selected-container-summary">
               {selectedContainers.map((candidate) => <div key={candidate.key}><strong>{candidate.label}</strong><small>Utv. {candidate.length.toFixed(3)} × {candidate.width.toFixed(3)} × {candidate.height.toFixed(3)} m · innv. {candidate.usableLength.toFixed(3)} × {candidate.usableWidth.toFixed(3)} × {candidate.usableHeight.toFixed(3)} m</small></div>)}
             </div>
-            <button className="edit-container-selection" type="button" onClick={() => setPlanningMode("study")}><Settings2 size={17} />Endre containervalg</button>
+            <button className="edit-container-selection" type="button" onClick={() => ark?setShowSelection(!showSelection):setPlanningMode("study")}><Settings2 size={17} />Endre containervalg</button>
+            {ark&&showSelection&&<div className="container-note">{Object.entries(studyContainerOptions).map(([k,c])=><label className="ark-option" key={k}><input type="checkbox" checked={selectedContainerKeys.includes(k)} disabled={selectedContainerKeys.includes(k)&&selectedContainerKeys.length===1} onChange={()=>toggleStudyContainer(k)}/>{c.label}</label>)}</div>}
             <div className="container-note">
               {craneHeadCount === 1 ? "Valget bruker én nominell containerlengde og krever ett kranhode." : `${craneHeadCount} nominelle containerlengder er valgt og krever ${craneHeadCount} kranhoder.`} Simulatoren velger automatisk den mest effektive valgte containeren for hver lasttype.
             </div>
@@ -838,7 +862,7 @@ function App() {
             <>
               <PanelTitle icon={<Package />} title="Legg til last" />
               <div className="load-builder">
-                {Object.entries(loadTypes).map(([key, load]) => (
+                {Object.entries(types).map(([key, load]) => (
                   <QuantityControl key={key} label={load.label} detail={load.dimensions} value={customLoads[key]} onChange={(value) => setCustomLoad(key, value)} />
                 ))}
               </div>
@@ -847,7 +871,7 @@ function App() {
               <div className="container-note">
                 {optimizeSteelOrientation
                   ? activeSteelRows.length > 0
-                    ? activeSteelRows.map((row) => `${row.shortLabel} i ${row.containerChoice.shortLabel}: ${row.fit.orientation === "rotated" ? "90°" : "standard"}, ${row.fit.physicalCount} stk`).join(" · ")
+                    ? activeSteelRows.map((row) => `${row.shortLabel} i ${row.containerChoice.shortLabel}: ${row.fit.orientation === "rotated" ? "90°" : "standard"}, ${row.perContainer} stk`).join(" · ")
                     : "Legg til en stålkassevariant. Simulatoren tester standard og 90° og velger retningen med flest plasser."
                   : `Manuell retning brukes for alle stålkasser: ${rotateSteelBoxes ? "90°" : "standard"}.`}
               </div>
@@ -877,7 +901,8 @@ function App() {
           <section className="stage" aria-label="Lageroversikt">
             <div className="stage-header">
               <div>
-                <h2>Arkitektbasert plassmodell</h2>
+                <h2>{ark?"Lagerplan · ARK":"Arkitektbasert plassmodell"}</h2>
+                {ark&&<p>{formatNumber(model.totalNeed)} tønneekvivalenter · {model.requiredFloorSlots} av {model.totalFloorSlots} plasser. Trykk på en plass for å reservere den.</p>}
                 <p>Felles målestokk: total bredde {model.planWidth.toFixed(2)} m, visningslengde {model.planLength.toFixed(2)} m, stablehøyde {formatNumber(model.levels * model.container.height)} m.</p>
               </div>
               <div className="capacity-pill">{formatNumber(model.totalFootprintArea)} m² effektivt areal</div>
@@ -1733,15 +1758,20 @@ function formatOptionalStudyMeasure(value) { return Number.isFinite(value) ? for
 function formatSceneMillimeters(value, signed = false) { const millimeters = Math.round(value * 1000); return `${signed && millimeters >= 0 ? "+" : ""}${millimeters} mm`; }
 
 function ArchitecturalPlan({ model, includeMarkedAreas, useLager2Extension }) {
+  const [detail,setDetail]=useState("");
   return (
-    <div className="plan-shell">
+    <div className={model.ark?"plan-shell ark-layout":"plan-shell"}>
       <div className="plan-canvas">
         <div className="plan-geometry" style={{ aspectRatio: `${model.planWidth} / ${model.planLength}` }}>
-          {model.roomModels.map((room) => <PlanRoom key={room.key} room={room} model={model} />)}
+          {model.roomModels.map((room) => <PlanRoom key={room.key} room={room} model={model} setDetail={setDetail} />)}
           <div className="separator" style={{ left: `${(16.85 / model.planWidth) * 100}%`, width: `${(separatorWidth / model.planWidth) * 100}%` }} />
-          <PlanDimensions model={model} />
+          {model.ark?<><div className="ark-forroom">Forrom 1 · Personalareal</div><div className="ark-forroom second">Forrom 2</div>
+          {model.roomModels.length===2&&<div className="ark-forroom third">Lager 3 · utelatt</div>}
+          <div className="plan-measure horizontal overall-width"><span>Innvendig lagerbredde 34 200 mm</span></div></>:<PlanDimensions model={model} />}
         </div>
       </div>
+      <div className="room-totals">{model.roomModels.map(r=><div key={r.key}><strong>{r.label} · {r.floorSlots} plasser</strong><small>{r.width.toFixed(2)} × {r.displayLength.toFixed(3)} m · {r.blockedSlots.length} blokkert</small></div>)}</div>
+      <div className="slot-detail">{detail || "Pek på en plass for å se container, last og antall nivåer."}</div>
       <div className="plan-legend">
         <span><i className="legend-storage" />Lagerareal</span>
         <span><i className="legend-container" />Container</span>
@@ -1750,7 +1780,7 @@ function ArchitecturalPlan({ model, includeMarkedAreas, useLager2Extension }) {
         <span><i className="legend-kokille" />Kokiller</span>
         <span><i className="legend-blocked" />Gule felt</span>
         <span><i className="legend-transport-aisle" />Kjøregang</span>
-        <span><i className="legend-extension" />Utvidet areal</span>
+        {model.ark?<span className="plan-scale-note">Skisse etter ARK. Rommål og arbeidsfelt er omtrentlige. Endret rutenett nullstiller reservasjoner. Kontroller vekt, adkomst og løftebane separat.</span>:<span><i className="legend-extension" />Utvidet areal</span>}
         <span className="plan-scale-note">Arkitektens utvendige byggmål: B 36 200 × L 36 000 mm. Planmodellen viser innvendig lagergeometri: B 34 200 × maks L 34 000 mm.</span>
         <span className="plan-scale-note">Containere vises med utvendig L × B i samme målestokk som lageret.</span>
       </div>
@@ -1778,7 +1808,7 @@ function PlanDimensions({ model }) {
   </div>;
 }
 
-function PlanRoom({ room, model }) {
+function PlanRoom({ room, model, setDetail }) {
   return (
     <article className={`plan-room ${room.key}`} style={{ left: `${room.leftPct}%`, top: `${room.topPct}%`, width: `${room.widthPct}%`, height: `${room.heightPct}%` }}>
       <div className="plan-room-header"><strong>{room.label}</strong><span>B {room.width.toFixed(3)} × L {room.displayLength.toFixed(3)} m</span></div>
@@ -1802,7 +1832,7 @@ function PlanRoom({ room, model }) {
             height: `${(obstruction.length / room.displayLength) * 100}%`
           }}
         >
-          {obstruction.label}<br />{obstruction.width.toFixed(2)} x {obstruction.length.toFixed(2)} m<br />{room.includeMarkedAreas ? "inkludert" : "fratrukket"}
+          <span className="short-lock">{obstruction.label}</span><span className="full-lock">{obstruction.label}<br />{obstruction.width.toFixed(2)} x {obstruction.length.toFixed(2)} m<br />{room.includeMarkedAreas ? "inkludert" : "fratrukket"}</span>
         </div>
       ))}
       {room.transportAisle && (
@@ -1832,14 +1862,14 @@ function PlanRoom({ room, model }) {
         </div>
       )}
       <div className="container-layer">
-        {room.visualSlots.map((slot) => <ContainerFootprint key={slot.key} model={model} slot={slot} />)}
+        {room.visualSlots.map((slot) => <ContainerFootprint key={slot.key} model={model} slot={slot} setDetail={setDetail} />)}
       </div>
       <div className="plan-room-footer">{room.grossSlots} brutto · {room.blockedSlots.length} blokkert = {room.floorSlots} gulvplasser</div>
     </article>
   );
 }
 
-function ContainerFootprint({ model, slot }) {
+function ContainerFootprint({ model, slot, setDetail }) {
   const load = slot.load;
   const renderedContainer = load?.containerChoice || model.container;
   const loadClass = load ? `load-${load.shareKey}` : "load-empty";
@@ -1848,13 +1878,14 @@ function ContainerFootprint({ model, slot }) {
     <div
       className={`container-footprint ${containerClass} ${loadClass} ${slot.blocked ? "slot-blocked" : ""} ${slot.mixed ? "mixed-stack" : ""}`}
       style={{ left: `${slot.leftPct}%`, top: `${slot.topPct}%`, width: `${slot.widthPct}%`, height: `${slot.heightPct}%` }}
-      title={slot.title}
+      title={slot.title} onMouseEnter={()=>setDetail(slot.title)} onMouseLeave={()=>setDetail("")} onFocus={()=>setDetail(slot.title)} onBlur={()=>setDetail("")} tabIndex={0}
+      {...(model.ark&&slot.canToggle?{role:"button","aria-label":slot.key,"aria-pressed":slot.blocked,style:{left:slot.leftPct+"%",top:slot.topPct+"%",width:slot.widthPct+"%",height:slot.heightPct+"%",pointerEvents:"auto",cursor:"pointer"},onClick:()=>model.toggleSlot(slot.key),onKeyDown:e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();model.toggleSlot(slot.key)}}}:{})}
     >
       <div className="container-label">
         <span>{slot.blocked ? "Blokkert plass" : `${renderedContainer.label}${model.containerRotated ? " · 90°" : ""}`}</span>
         {slot.stackCount > 1 && <strong>x{slot.stackCount}</strong>}
       </div>
-      {slot.blocked ? <span className="empty-label">blokkeres av slusefelt</span> : load ? (
+      {slot.blocked ? <span className="empty-label">{slot.blockedBy?.label || "Slusefelt"}</span> : load ? (
         <div className="payload-layer">
           {Array.from({ length: Math.min(slot.packageCount ?? load.perContainer, 24) }).map((_, index) => (
             <span
@@ -2090,5 +2121,3 @@ function formatNumber(value) { if (!Number.isFinite(value)) return "∞"; return
 function formatLimit(value) { return Number.isFinite(value) ? formatNumber(value) : "ikke aktiv"; }
 
 createRoot(document.getElementById("root")).render(<App />);
-
-

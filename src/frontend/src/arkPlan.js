@@ -1,38 +1,58 @@
-export const kinds = [
-  { name:"210 l tønner", label:"Tønner", color:"#236b74", per:12, eq:1 },
-  { name:"Eksisterende stålkasser", label:"Eksist.", color:"#9b287d", per:1, eq:6 },
-  { name:"Nye stålkasser", label:"Nye", color:"#d34aac", per:2, eq:6 },
-  { name:"Kokiller", label:"Kokiller", color:"#97631a", per:4, eq:2 }
-];
-// Positions traced from the supplied ARK illustration. Dashed areas are excluded.
-export const slots=[];
-function add(room,x,y,kind){
-  slots.push({id:room+"-"+(slots.length+1),room,x,y,kind});
+// Approximate internal dimensions read from the ARK plan. Coordinates start
+// at each room's lower left. Hatched working areas are never storage.
+const mainLength=24.115;
+function hall(n){
+  const left=n===1;
+  return {key:"lager"+n,label:"Lager "+n,x:left?0:17.35,y:0,width:16.85,usableLength:mainLength,
+    obstructions:[{key:"sluse"+n,label:"Personsluse "+n,x:left?12:0,y:mainLength-1.8,width:4.85,length:1.8}],
+    working:left?[{x:7.62,y:20.53,width:2.9,length:2.4}]:[{x:2.9,y:9.27,width:2.8,length:2.3}]};
 }
-for(let row=0;row<8;row++){
-  for(let col=0;col<4;col++){
-    if(row>0 || col<2) add(1,213+84*col,371+69.3*row,0);
-    if(col===0 && (row===0 || row===4))continue;
-    add(2,698+84*col,371+69.3*row,row<4?2:row===7&&col===3?3:0);
-  }
+export const arkRooms=[hall(1),hall(2),{key:"lager3",label:"Lager 3",x:26.35,y:24.6,width:7.85,usableLength:9.4,obstructions:[],working:[]}];
+export const arkLoads={drum210:2070,steel1:0,steel2:134,legacy:16,steel3:0,steel4:0,kokille:15};
+export const arkDefaults={selectedStudyContainers:["hardtop10hhbk2"],heightLimit:5.8,halfHeightStackLimit:4,wallClearance:.6,doorClearance:.6,aisleGap:.3,rotateContainers:true,customLoads:arkLoads,activeConstraints:["kokillePacking","steelPacking","drumPacking"],steelPackLimit:2,containerGrossLimit:10160};
+function overlap(a,b){
+  return a.x<b.x+b.width && b.x<a.x+a.width && a.y<b.y+b.length && b.y<a.y+a.length;
 }
-for(let row=0;row<3;row++)for(let col=0;col<2;col++)add(3,866+84*col,116+69.3*row,row<2?1:2);
-
-export function calculateArk(counts,levels,kokille,include3,blocked){
-  const groups=kinds.map((k,i)=>{
-    const per=i===3?kokille:k.per;
-    const containers=Math.ceil(counts[i]/per);
-    return {...k,per,containers,needed:Math.ceil(containers/levels),remaining:containers};
+export function arkGrid({room,containerPlacement:p,wallClearance:w,doorClearance:d,aisleGap:g,includeMarkedAreas,transportAisleWidth,reserved}){
+  const width=Math.max(0,room.width-2*w),length=Math.max(0,room.usableLength-w-Math.max(w,d));
+  const aisle=Math.min(width,transportAisleWidth);
+  const transportAisle=aisle?{x:(room.width-aisle)/2,y:w,width:aisle,length}:null;
+  const zones=aisle?[[w,(width-aisle)/2],[(room.width+aisle)/2,(width-aisle)/2]]:[[w,width]];
+  const fit=(a,b)=>Math.max(0,Math.floor((a+g+1e-8)/(b+g)));
+  const cols=fit(length,p.length),slots=[];
+  let rows=0;
+  const fixed=room.working.map(r=>({...r,label:"Arbeidsfelt"}));
+  if(!includeMarkedAreas)fixed.push(...room.obstructions);
+  let effectiveArea=0;
+  zones.forEach(([start,size],z)=>{
+    const count=fit(size,p.width);
+    rows+=count;
+    const spare=size-count*p.width-(count-1)*g;
+    const anchor=aisle||room.key==="lager3"?.5:room.key==="lager1"?.18:.82;
+    const x0=start+spare*anchor;
+    const y0=w+(length-cols*p.length-(cols-1)*g)/2;
+    effectiveArea+=size*length;
+    for(const a of fixed)effectiveArea-=Math.max(0,Math.min(start+size,a.x+a.width)-Math.max(start,a.x))*Math.max(0,Math.min(w+length,a.y+a.length)-Math.max(w,a.y));
+    for(let j=0;j<cols;j++)for(let i=0;i<count;i++){
+      const s={key:[room.key,z,j,i].join("-"),x:x0+i*(p.width+g),y:y0+j*(p.length+g),...p};
+      const obstacle=fixed.find(a=>overlap(a,s));
+      s.blockedBy=obstacle||(reserved.includes(s.key)?{label:"Reservert"}:null);
+      s.blocked=!!s.blockedBy;
+      s.canToggle=!obstacle;
+      s.preferred=room.key==="lager3"?(j===0?"steel2":"legacy"):room.key==="lager1"?"drum210":j>=cols/2?"steel2":j===0&&i===count-1?"kokille":"drum210";
+      slots.push(s);
+    }
   });
-  const cells=slots.map(s=>({...s,disabled:(!include3&&s.room===3)||blocked.includes(s.id)}));
-  function place(cell,i){
-    const g=groups[i];
-    if(cell.disabled||cell.used||!g.remaining)return;
-    cell.used=Math.min(levels,g.remaining);
-    cell.cargo=i;
-    g.remaining-=cell.used;
+  return {slots,cols,rows,transportAisle,effectiveArea};
+}
+export function distributeArk(rooms,queue){
+  const free=rooms.flatMap(r=>r.availableSlots);
+  const pools=new Map();
+  for(const stack of queue){
+    if(!pools.has(stack.load.key))pools.set(stack.load.key,[]);
+    pools.get(stack.load.key).push(stack);
   }
-  cells.forEach(c=>place(c,c.kind));
-  cells.forEach(c=>groups.forEach((_,i)=>place(c,i)));
-  return {cells,groups,available:cells.filter(c=>!c.disabled).length,needed:groups.reduce((a,g)=>a+g.needed,0),eq:counts.reduce((a,n,i)=>a+n*kinds[i].eq,0)};
+  const assigned=free.map(s=>pools.get(s.preferred)?.shift());
+  const rest=[...pools.values()].flat();
+  return assigned.map(stack=>stack||rest.shift());
 }
