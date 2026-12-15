@@ -239,7 +239,22 @@ function Drum210({position,warning,rotated}) {
   </group>;
 }
 
-function CargoMesh({ load, result, position, incompatible = false }) {
+function CargoMesh({load,result,position,incompatible=false}){
+  if(!result.pallet)return <UnitMesh {...{load,result,position,incompatible}}/>;
+  const {width:w,length:l}=result.pallet;
+  const board=(key,x,y,z,width,height,length)=><mesh key={key} position={[x,y,z]} castShadow receiveShadow>
+    <boxGeometry args={[width,height,length]}/><meshStandardMaterial color={incompatible?"#da8d72":"#cf9b61"} roughness={.9}/></mesh>;
+  return <group position={position}>
+    <group position={[0,-result.usedHeight/2,0]}>
+      {board("deck",0,.132,0,w,.024,l)}
+      {[-1,0,1].map(i=>board("rail"+i,i*(w-.11)/2,.011,0,.11,.022,l))}
+      {[-1,0,1].flatMap(i=>[-1,0,1].map(j=>board(i+":"+j,i*(w-.11)/2,.071,j*(l-.11)/2,.11,.098,.11)))}
+    </group>
+    <UnitMesh load={load} result={{...result,itemWidth:result.cargoWidth,itemLength:result.cargoLength}} position={[0,.072,0]} incompatible={incompatible}/>
+  </group>;
+}
+
+function UnitMesh({ load, result, position, incompatible = false }) {
   const rotated=result.selectedOrientation==="rotated";
   if(load.packKey==="kokille")return <Kokille position={position} rotated={rotated} warning={incompatible}/>;
   if(load.packKey==="drum")return <Drum210 position={position} rotated={rotated} warning={incompatible}/>;
@@ -260,8 +275,8 @@ function EntryDemo({demo,load,result,container,spacing,onPlaced}) {
   const reduced=React.useMemo(()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches,[]);
   const top=demo==="top";
   const pass=result.compatible && (top?result.topAccess:result.frontAccess).compatible;
-  const h=load.size.height/2;
-  const slots=React.useMemo(()=>pass?cargoPositions(result,spacing):[[0,h,0]],[pass,result,spacing,h]);
+  const h=result.usedHeight/2;
+  const slots=React.useMemo(()=>pass?cargoPositions(top?result:{...result,cols:result.frontCols},spacing):[[0,h,0]],[pass,result,spacing,h,top]);
   const stop=top?1.38+h:1.60+result.itemLength/2;
   const start=stop+0.72;
   const duration=!pass?1.2:load.packKey==="drum"?.48:1.35;
@@ -278,7 +293,8 @@ function EntryDemo({demo,load,result,container,spacing,onPlaced}) {
       const mesh=refs.current[i];
       mesh.visible=i<=done;
       if(i>done)return;
-      const t=i<done?1:progress;
+      const u=i<done?1:progress;
+      const t=!top&&pass&&result.lift?Math.min(1,u/.82):u;
       const end=pass?(top?y:z):stop;
       const axis=start+(end-start)*t;
       // Stay within the opening until the trailing edge clears the frame.
@@ -286,7 +302,7 @@ function EntryDemo({demo,load,result,container,spacing,onPlaced}) {
       const slide=pass && free>end?Math.max(0,Math.min(1,(free-axis)/(free-end))):0;
       const blend=(dest,span)=>dest*slide+clamp(dest,span)*(1-slide);
       const xx=blend(x,(top?container.topOpeningWidth:container.doorOpeningWidth)-result.itemWidth);
-      mesh.position.set(xx,top?axis:y,top?blend(z,container.topOpeningLength-result.itemLength):axis);
+      mesh.position.set(top?xx:x,top?axis:y+result.lift*(pass?Math.min(1,(1-u)/.18):1),top?blend(z,container.topOpeningLength-result.itemLength):axis);
     });
   });
   const color=pass?"#43f1ce":"#ff765e";

@@ -1,3 +1,5 @@
+import {checkDoor} from './checkDoor.js';
+import DoorStudy from './DoorStudy.jsx';
 import TransportIndex from './TransportIndex.jsx';
 import {loosePlan,steelEntry,arkGrid,arkRooms,arkDefaults,arkLoads,distributeArk} from "./arkPlan.js";
 
@@ -1235,6 +1237,37 @@ async function waitForReportCanvases(elements, timeoutMs = 5000) {
   }
 }
 
+function bkStudy(container,load,orientation,spacing,settings){
+  const {pallet,wide}=settings;
+  const pw=pallet?(wide?1.2:.8):0,pl=pallet?(wide?.8:1.2):0;
+  const choices=(orientation==="auto"?["straight","rotated"]:[orientation]).map(dir=>{
+    const rotated=dir==="rotated";
+    const cargoWidth=rotated?load.size.length:load.size.width;
+    const cargoLength=rotated?load.size.width:load.size.length;
+    const unit={width:Math.max(cargoWidth,pw),length:Math.max(cargoLength,pl),height:load.size.height+(pallet?.144:0)};
+    const r=getPackingStudy(container,{...load,size:unit},"straight",spacing);
+    r.selectedOrientation=dir;
+    r.cargoWidth=cargoWidth;r.cargoLength=cargoLength;
+    r.pallet=pallet?{width:pw,length:pl}:null;
+    r.door=checkDoor(container,load,{...r,itemWidth:cargoWidth,itemLength:cargoLength},settings);
+    const d=r.door;
+    const ok=!!d?.fits;
+    r.lift=d?Number(settings.lift)/1000:0;
+    r.frontAccess={...r.frontAccess,complete:!!d,compatible:ok,widthClearance:d?d.freeSide*2/1000:null,heightClearance:d?d.freeTop/1000:null,
+      criticalClearance:d?Math.min(d.freeSide,d.freeTop)/1000:null,
+      reason:!d?"Kontroller inndata.":ok?"Restklaring etter løft og valgte marginer.":"For liten åpning med valgte mål og marginer."};
+    const laneWidth=d?(d.width-2*Number(settings.side))/1000:0;
+    r.frontCols=ok?Math.min(r.cols,Math.floor((laneWidth+spacing+1e-9)/(Math.max(unit.width,d.totalW/1000)+spacing))):0;
+    r.frontCount=r.compatible?r.rows*r.frontCols:0;
+    r.verifiedAccess=[r.frontAccess,r.topAccess].find(a=>a.compatible)||null;
+    r.accessBlocked=r.compatible&&!r.verifiedAccess;
+    r.alternativeOrientation=null;
+    if(!r.compatible)r.reason="Lasten med valgt underlag passer ikke innenfor innvendige mål.";
+    return r;
+  });
+  return choices.sort((a,b)=>Number(!!a.door?.overhang)-Number(!!b.door?.overhang)||b.count-a.count||b.criticalClearance-a.criticalClearance)[0];
+}
+
 function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }) {
   const [doorsOpen, setDoorsOpen] = useState(false);
   const [demo,setDemo] = useState(null);
@@ -1261,13 +1294,17 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
   const customContainer = useMemo(() => buildCustomStudyContainer(customStudyContainer), [customStudyContainer]);
   const container = studyContainerKey === "custom" ? customContainer : studyContainerOptions[studyContainerKey] || containerTypes.iso10;
   const load = loadTypes[studyLoadKey] || loadTypes.steel1;
-  const sequenceId=[studyContainerKey,studyLoadKey,studyOrientation,studySpacing,demo,run].join("|");
+  const [truck,setTruck]=useState({pallet:false,wide:false,lift:0,side:0,above:0});
+  const bk=studyContainerKey==="hardtop10hhbk2";
+  const sequenceId=[JSON.stringify(truck),studyContainerKey,studyLoadKey,studyOrientation,studySpacing,demo,run].join("|");
   const placedCount=progress.id===sequenceId?progress.count:0;
   useEffect(()=>{setProgress({});},[sequenceId]);
   useEffect(()=>setDemo(null),[studyContainerKey]);
-  const result = useMemo(() => getPackingStudy(container, load, studyOrientation, studySpacing), [container, load, studyOrientation, studySpacing]);
+  const result = useMemo(() => bk?bkStudy(container,load,studyOrientation,studySpacing,truck):getPackingStudy(container,load,studyOrientation,studySpacing),[bk,container,load,studyOrientation,studySpacing,truck]);
+  const countForDemo=demo==="front"?result.frontCount:result.count;
+  const truckActive=bk&&(truck.pallet||[truck.side,truck.above,truck.lift].some(v=>v===""||Number(v)!==0));
   const reportLoadRows = useMemo(() => buildContainerReportLoadRows(container, studySpacing), [container, studySpacing]);
-  const reportPreviewRows = useMemo(() => reportLoadRows.filter((row) => row.key !== studyLoadKey), [reportLoadRows, studyLoadKey]);
+  const reportPreviewRows = reportLoadRows;
   const isTight = result.compatible && result.criticalClearance < 0.05;
   const isOpeningTight = [result.frontAccess, result.topAccess].some((access) => access.compatible && access.criticalClearance < 0.05);
   const reserveAisle = reportSettings.reserveAisle ?? containerReportDefaults.reserveAisle;
@@ -1301,8 +1338,8 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
           levels: reportStackLevels,
           specs: reportStackSpecs
         },
-        visualElement: studyVisualRef.current,
-        previewElements: reportPreviewRows.map((row) => ({
+        visualElement: reportPreviewRefs.current[studyLoadKey] || studyVisualRef.current,
+        previewElements: reportPreviewRows.filter(row=>row.key!==studyLoadKey).map((row) => ({
           key: row.key,
           label: row.load.label,
           status: row.status,
@@ -1323,8 +1360,8 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
     <section className="container-study dark-study">
       <div className="study-heading">
         <div><p className="eyebrow">Ren pakkestudie</p><h2>Last i container</h2><p>Innvendige containermål, kollimål og praktiske klaringer – helt uavhengig av lagerbygget.</p></div>
-        <div className={`study-status ${!result.compatible || result.accessBlocked ? "fails" : "fits"}`}>
-          {!result.compatible ? "Passer ikke" : result.accessBlocked ? "Innlasting stopper" : result.verifiedAccess ? "Passer og kan lastes" : "Passer innvendig"}
+        <div className={`study-status ${!result.compatible || result.accessBlocked || (bk && (result.door?.overhang || (demo==="front"&&!result.frontCount))) ? "fails" : "fits"}`}>
+          {!result.compatible ? "Passer ikke" : bk&&result.door?.overhang?"Overheng på pall":bk&&demo==="front"&&!result.frontCount?"Frontinnlasting stopper":result.accessBlocked ? "Innlasting stopper" : result.verifiedAccess ? (bk&&truck.pallet?"Nominell plass med pall":"Passer nominelt uten pall") : "Passer innvendig"}
         </div>
       </div>
 
@@ -1383,12 +1420,13 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
               <button type="button" aria-pressed={demo==="top"} onClick={()=>setDemo("top")}>Ovenfra</button>
               <button type="button" onClick={()=>setRun(n=>n+1)}>Vis på nytt</button>
             </div>}
-            {demo && <small role="status">{demo==="top"?"Toppåpning":"Frontdør"} · {!result.compatible?"Kolliet passer ikke innvendig.":!(demo==="top"?result.topAccess:result.frontAccess).compatible?"Stopp ved åpningen. Kolliet passer ikke i valgt retning.":(placedCount===result.count?"Ferdig":"Innlasting")+" · "+placedCount+" av "+result.count+" kolli på plass."} Illustrasjon uten løfteutstyr og toleranser.</small>}
+            {demo && <small role="status">{demo==="top"?"Toppåpning":"Frontdør"} · {!result.compatible?"Kolliet passer ikke innvendig.":!(demo==="top"?result.topAccess:result.frontAccess).compatible?"Stopp ved åpningen. Sjekk mål, løft og marginer.":(placedCount===countForDemo?"Ferdig":"Innlasting")+" · "+placedCount+" av "+countForDemo+" kolli på plass."} {truck.pallet?"Én europall per kolli. ":"Uten pall. "}{demo==="front"?"Rett inn med valgte marginer.":"Uten truckmarginer."} Geometri uten løfteredskap og toleranser.</small>}
             <small>10HH GA · Utvendig 2 991 × 2 438 × 1 450 mm · Beslag og farge er illustrative.</small>
           </div>}
           <Container3DView demo={studyContainerKey==="hardtop10hhbk2"?demo:null} run={sequenceId} onPlaced={count=>setProgress({id:sequenceId,count})} doorsOpen={doorsOpen} mode={studyContainerKey === "hardtop10hhbk2" ? shellMode : "inside"} container={container} load={load} result={result} spacing={studySpacing} />
           {load.packKey==="drum" && <div className="container-note" role="note">Amentum fig. 1 · Ø610 × H877 mm. Bredden over låsen er 630 mm. Beregningen bruker Ø610 mm. {studySpacing<.02?"Valgt avstand er under 20 mm. Låsen kan komme i konflikt med nabotønnen.":"Kontroller låsens retning og klaring mot veggen."}</div>}
           {load.packKey==="kokille" && <div className="container-note">Amentum fig. 4 · Betongkokille vist uten lokk som i snittet. Hulrom 1 000 × 600 × 700 mm. Utsparing under bunnen 100 mm.</div>}
+          {studyContainerKey==="hardtop10hhbk2" && <DoorStudy values={truck} set={setTruck} result={result}/> }
           <div className="study-axis"><span>Innvendig L {container.usableLength.toFixed(3)} m</span><span>B {container.usableWidth.toFixed(3)} m</span><span>H {container.usableHeight.toFixed(3)} m</span></div>
           <div className="study-load-axis"><strong>{load.label}</strong><span>L {load.size.length.toFixed(3)} × B {load.size.width.toFixed(3)} × H {load.size.height.toFixed(3)} m</span><small>{result.selectedOrientation === "rotated" ? "90° rotert i containeren" : "Standardretning i containeren"}</small></div>
         </div>
@@ -1398,8 +1436,8 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
         <div className="study-report-heading">
           <div><p className="eyebrow">Dokumentasjon</p><h3>PDF-rapport for valgt container</h3><p>Detaljert rapport med samme arkitektmodell som appen, alle lasttyper i 3D, blandet stableanalyse, takhøyde/vekt-diagrammer, tre lageralternativer og klaringer.</p></div>
           <div className="study-report-actions">
-            <button type="button" className="study-report-button" onClick={generateReport} disabled={reportState.generating}>
-              <FileDown size={19} />{reportState.generating ? "Bygger rapport …" : "Generer PDF-rapport"}
+            <button type="button" className="study-report-button" onClick={generateReport} disabled={reportState.generating||truckActive}>
+              <FileDown size={19} />{reportState.generating ? "Bygger rapport …" : truckActive?"Nullstill pall og marginer for PDF":"Generer PDF-rapport"}
             </button>
             {reportState.downloadUrl && <a className="study-report-redownload" href={reportState.downloadUrl} download={reportState.fileName}>Last ned siste rapport på nytt</a>}
           </div>
@@ -1419,7 +1457,7 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
       </section>
 
       <div className="study-results">
-        <article><span>Antall</span><strong>{result.count} stk</strong><small>{result.rows} rader × {result.cols} kolonner</small></article>
+        <article><span>Innvendig kapasitet{result.pallet?" med pall":""}</span><strong>{result.count} stk</strong><small>{result.rows} rader × {result.cols} kolonner</small></article>
         <article><span>Valgt orientering</span><strong>{result.selectedOrientation === "rotated" ? "90° rotert" : "Standard"}</strong><small>{studyOrientation === "auto" ? "valgt automatisk" : "valgt manuelt"}</small></article>
         <article><span>Gulvareal</span><strong>{(result.count * result.itemLength * result.itemWidth).toFixed(2)} m²</strong><small>{result.floorAreaUtilization.toFixed(1)} % utnyttelse</small></article>
         <article><span>Volumutnyttelse</span><strong>{result.volumeUtilization.toFixed(1)} %</strong><small>av innvendig volum</small></article>

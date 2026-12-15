@@ -1,0 +1,38 @@
+import React from "react";
+
+import "./doorStudy.css";
+
+const mm=n=>n.toLocaleString("nb-NO",{maximumFractionDigits:2})+" mm";
+const remainder=n=>n<0?"Mangler "+mm(-n):mm(n)+" igjen";
+
+export default function DoorStudy({values,set,result}){
+  const update=(k,v)=>set(old=>({...old,[k]:v}));
+  const d=result.door;
+  const {pallet,wide,lift,side,above}=values;
+  const field=(key,label)=><label>{label}<input type="number" min="0" max="1000" step="1" value={values[key]} onChange={e=>update(key,e.target.value)}/></label>;
+  return <section className="door-study" aria-label="Pall og truck">
+    <header><h3>Frontåpning · pall og truck</h3><strong data-warn={!d?.fits||d?.overhang} role="status">{!d?"Ufullstendige mål":!d.fits?"For liten klaring":d.overhang?"Sjekk overheng":d.freeSide===0||d.freeTop===0?"På grensen":"Innenfor valgte mål"}</strong></header>
+    <p>Én sentrert lastenhet sett forfra. Åpning 2 338 × 1 042 mm. Alle inndata er i mm.</p>
+    <p><b>Innvendig: {result.count} kolli · Rett gjennom fronten: {d?result.frontCount:"ukjent"} · Ovenfra: {result.topAccess.compatible?result.count:0}</b></p>
+    <div className="door-options">
+      <label><input type="checkbox" checked={pallet} onChange={e=>update("pallet",e.target.checked)}/> Europall · 144 mm høy</label>
+      {pallet&&<label><input type="checkbox" checked={wide} onChange={e=>update("wide",e.target.checked)}/> Langside mot døren</label>}
+      <button type="button" onClick={()=>set({pallet:false,wide:false,lift:0,side:0,above:0})}>Nullstill</button>
+    </div>
+    <div className="door-fields">{field("lift","Løft over terskel")}{field("side","Margin per side")}{field("above","Margin over last")}</div>
+    {d?<><div className="door-summary">
+      <svg viewBox={[-1560,Math.min(-400,940-d.totalH),3120,1350-Math.min(-400,940-d.totalH)].join(" ")} role="img" aria-label="Frontsnitt med last, eventuell pall og valgte marginer">
+        <rect x="-1169" y="0" width="2338" height="1042" stroke="#bed2df" strokeWidth="25" fill="#112e3b"/>
+        <rect x={-1169+Number(side)} y={Number(above)} width={2338-2*side} height={1042-above} stroke="#ffd179" strokeWidth="10" strokeDasharray="34 20" fill="none"/>
+        <rect x={-d.cargo/2} y={1042-d.totalH} width={d.cargo} height={d.ch} fill={d.fits?"#5fd7c1":"#ff917f"} opacity=".85"/>
+        {pallet&&<rect x={-d.pw/2} y={1042-d.ph-lift} width={d.pw} height={144} fill="#e8b76c"/>}
+        <text x="0" y="1260" textAnchor="middle" fontSize="122" fill="white">{mm(d.totalW)} × {mm(d.totalH)}</text>
+      </svg>
+      <div><b>Klaring per side</b><span>{mm(d.gap)} før margin</span><strong data-warn={d.freeSide<0}>{remainder(d.freeSide)}</strong>
+      <b>Klaring over last</b><span>{mm(d.height)} − {mm(d.ch)}{pallet?" − 144 mm":""} − {mm(+lift)} = {mm(d.head)}</span><strong data-warn={d.freeTop<0}>{remainder(d.freeTop)}</strong></div>
+    </div>
+    {d.overhang&&<p data-warn="true">Lasten stikker utenfor pallen. Understøttelse og bæreevne er ikke vurdert.</p>}
+    <p>Gul stipling viser valgt margin. Null betyr ingen reserve. Avklar løft og marginer med truckleverandøren. Mast, gafler, tilt, vekt og toleranser er ikke kontrollert.</p></>:<p>Fyll inn alle tre verdier fra 0 til 1 000 mm.</p>}
+    <p>Én pall per kolli når pall er valgt. Fronten viser rette baner uten sideforskyvning. PDF og lagerplan gjelder uten pall og truckmarginer. <a href="https://www.epal-pallets.org/eu-en/load-carriers/epal-euro-pallet" target="_blank" rel="noreferrer">EPAL 1 · 1 200 × 800 × 144 mm</a></p>
+  </section>
+}

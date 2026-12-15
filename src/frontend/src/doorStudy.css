@@ -1,0 +1,18 @@
+.door-study{padding:16px;margin:14px 0;border:1px solid #476371;border-radius:12px;background:#102631;color:white;font-size:14px;line-height:1.4;text-align:left}
+.door-study header,.door-options,.door-fields,.door-summary{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.door-study header{justify-content:space-between}
+.door-study h3{font-size:18px;margin:0;color:white}
+.door-study p{font-size:13px;margin:8px 0;color:#c8dce4}
+.door-study strong,.door-study a{color:#74e4cc}
+.door-study [data-warn=true]{color:#ffac97}
+.door-study input[type=checkbox]{accent-color:#60ddc2;width:16px;height:16px;vertical-align:middle}
+.door-fields{margin:12px 0}
+.door-fields label{flex:1 1 110px;font-size:13px}
+.door-fields input{display:block;width:100%;margin-top:4px;background:#071a24;color:white;border:1px solid #72919d;border-radius:6px;padding:7px;font:inherit}
+.door-summary{background:#071a24;padding:10px;border-radius:8px}
+.door-summary svg{flex:1 1 190px;min-width:0;width:45%}
+.door-summary div{flex:1 1 190px}
+.door-summary span,.door-summary strong,.door-summary b{display:block}
+.door-summary span{font-size:12px;color:#c8dce4}
+.door-summary strong+b{margin-top:8px}
+.door-options button{border:1px solid #74909a;background:#143744;color:white;border-radius:6px;padding:5px 10px;cursor:pointer}
