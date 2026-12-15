@@ -1,10 +1,11 @@
+import AlgecoShell from './AlgecoShell.jsx';
 import React from "react";
 import { Canvas } from "@react-three/fiber";
 import { Edges, Line, OrbitControls } from "@react-three/drei";
 
-export default function Container3DView({ container, load, result, spacing }) {
+export default function Container3DView({ container, load, result, spacing, mode = "inside" }) {
   const maxDim = Math.max(container.usableLength, container.usableWidth, container.usableHeight);
-  const cameraPosition = [container.usableWidth * 1.65, Math.max(container.usableHeight * 2.1, maxDim * 0.72), container.usableLength * 1.35];
+  const cameraPosition = mode !== "inside" ? [3.7, 2.75, 4.25] : [container.usableWidth * 1.65, Math.max(container.usableHeight * 2.1, maxDim * 0.72), container.usableLength * 1.35];
   const sceneKey = `${container.usableLength}-${container.usableHeight}-${load.packKey}-${result.selectedOrientation}`;
 
   return (
@@ -12,10 +13,10 @@ export default function Container3DView({ container, load, result, spacing }) {
       <ambientLight intensity={0.8} />
       <hemisphereLight args={["#b9f5ed", "#15262c", 1.15]} />
       <directionalLight position={[4, 7, 5]} intensity={2.2} castShadow />
-      <ContainerMesh container={container} />
+      {mode === "inside" ? <ContainerMesh container={container} /> : <AlgecoShell container={container} mode={mode} />}
       <CargoGrid load={load} result={result} spacing={spacing} />
-      {result.compatible && <ClearanceGuides container={container} result={result} />}
-      {result.compatible && <OpeningComparison container={container} result={result} />}
+      {mode === "inside" && result.compatible && <ClearanceGuides container={container} result={result} />}
+      {mode === "inside" && result.compatible && <OpeningComparison container={container} result={result} />}
       <OrbitControls makeDefault target={[0, container.usableHeight * 0.34, 0]} enableDamping dampingFactor={0.08} minDistance={maxDim * 0.7} maxDistance={maxDim * 4.5} maxPolarAngle={Math.PI * 0.49} />
     </Canvas>
   );
@@ -230,3 +231,4 @@ function CargoMesh({ load, result, position, incompatible = false }) {
     </mesh>
   );
 }
+
