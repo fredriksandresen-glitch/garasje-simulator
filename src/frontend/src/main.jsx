@@ -1,4 +1,4 @@
-import {arkGrid,arkRooms,arkDefaults,arkLoads,distributeArk} from "./arkPlan.js";
+import {loosePlan,steelEntry,arkGrid,arkRooms,arkDefaults,arkLoads,distributeArk} from "./arkPlan.js";
 
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -551,7 +551,7 @@ function Simulator({planningMode,setPlanningMode}){
     const planWidth = 16.85 * 2 + separatorWidth;
     const planLength = 34;
 
-    const roomModels = (ark?arkRooms.filter(r=>useLager2Extension||r.key!=='lager3'):rooms).map((room) => {
+    const roomModels = (ark?arkRooms.filter(r=>r.key!=="lager3"):rooms).map((room) => {
       const storageLength = ark?room.usableLength:room.key === "lager2" && useLager2Extension ? room.extendedLength : room.usableLength;
       const displayLength = ark?room.usableLength:room.key === "lager1" ? room.baseLength : room.extendedLength;
       const grid = (ark?arkGrid:buildRoomSlotGrid)({ room, reserved, storageLength, containerPlacement, wallClearance, doorClearance, aisleGap, includeMarkedAreas, transportAisleWidth });
@@ -597,8 +597,16 @@ function Simulator({planningMode,setPlanningMode}){
       const orientationMode = load.shareKey === "steel"
         ? optimizeSteelOrientation ? "auto" : rotateSteelBoxes ? "rotated" : "straight"
         : "auto";
+      const steelArk=ark&&load.shareKey==="steel";
+      const loose=steelArk&&containerCandidates.every(c=>!steelEntry(c,load.size).length);
       const evaluateOption = (candidate, heightKind, stackLevels) => {
-        const fit = getFit(candidate, load.size, orientationMode);
+        const ways=steelArk?steelEntry(candidate,load.size,orientationMode):null;
+        const fit = getFit(candidate,load.size,ways?.length===1?ways[0]:orientationMode);
+        if(steelArk&&!ways.length){
+          fit.compatible=false;
+          fit.physicalCount=0;
+          fit.reason=loose?"Passer ikke innvendig eller gjennom åpningene":"Endre retning eller containervalg";
+        }
         const physicalPackLimit = Number.isFinite(fit.physicalCount) ? fit.physicalCount : packLimits[load.packKey];
         const packingConstraintKey = `${load.packKey}Packing`;
         const usePackingLimit = activeConstraints.includes(packingConstraintKey);
@@ -652,7 +660,7 @@ function Simulator({planningMode,setPlanningMode}){
       return {
         key,
         ...load,
-        selected: packagesNeeded > 0,
+        loose, selected: packagesNeeded > 0,
         packageWeight,
         packageDose,
         fit,
@@ -677,7 +685,8 @@ function Simulator({planningMode,setPlanningMode}){
       };
     });
 
-    const activeLoadRows = loadRows.filter((row) => row.requestedDrumEq > 0);
+    const activeLoadRows = loadRows.filter(row=>row.requestedDrumEq>0&&!row.loose);
+    const loose=ark?loosePlan(loadRows.filter(r=>r.loose),useLager2Extension,wallClearance,doorClearance,aisleGap,transportAisleWidth,heightLimit):null;
     const requiredContainers = activeLoadRows.reduce((sum, row) => sum + row.containersNeeded, 0);
     const requiredFloorSlots = activeLoadRows.reduce((sum, row) => sum + row.floorSlotsNeeded, 0);
     const queue = buildFloorStackQueue(activeLoadRows, totalFloorSlots);
@@ -702,7 +711,7 @@ function Simulator({planningMode,setPlanningMode}){
 
     return {
       container,
-      ark, toggleSlot:ark?(key)=>setReserved(old=>old.includes(key)?old.filter(v=>v!==key):[...old,key]):null,
+      ark, loose, toggleSlot:ark?(key)=>setReserved(old=>old.includes(key)?old.filter(v=>v!==key):[...old,key]):null,
       containerCandidates,
       containerPlacement,
       containerRotated: rotateContainers,
@@ -721,7 +730,7 @@ function Simulator({planningMode,setPlanningMode}){
       requiredContainers,
       requiredFloorSlots,
       dominantLimit,
-      mixedCoverage: totalFloorSlots / Math.max(1, requiredFloorSlots)
+      mixedCoverage: ark ? Math.min(requiredFloorSlots?totalFloorSlots/requiredFloorSlots:1,loose.missing?loose.placed.length/loose.requested:Infinity) : totalFloorSlots / Math.max(1, requiredFloorSlots)
     };
   }, [
     ark,reserved,heightLimit,
@@ -764,7 +773,7 @@ function Simulator({planningMode,setPlanningMode}){
   const clampedStackLimit = Math.min(stackLimit, maxStackLevel);
   const clampedHalfHeightStackLimit = halfHeightContainers.length > 0 ? Math.min(halfHeightStackLimit, maxHalfStackLevel) : 0;
   const activeSteelRows = model.loadRows.filter((row) =>
-    row.shareKey === "steel" && customLoads[row.key] > 0
+    !row.loose && row.shareKey === "steel" && customLoads[row.key] > 0
   );
   const craneHeadCount = new Set(selectedContainers.map((candidate) => getNominalLength(candidate.label))).size;
   const customPackageCount = Object.values(customLoads).reduce((sum, quantity) => sum + quantity, 0);
@@ -792,7 +801,7 @@ function Simulator({planningMode,setPlanningMode}){
               Lastdekning
               <span className="info-dot" tabIndex="0">
                 <HelpCircle size={15} />
-                <span className="tooltip">Viser tilgjengelige gulvplasser delt på nødvendige gulvplasser etter stabling. 100% betyr at den valgte lastkombinasjonen akkurat får plass.</span>
+                <span className="tooltip">{ark?"Viser dekning for containerplasser i Lager 1 og 2, begrenset av eventuell mangel på plass til løse kasser i Lager 3.":"Tilgjengelige gulvplasser delt på nødvendige gulvplasser etter stabling."}</span>
               </span>
             </div>
             <div className="score-value"><Gauge size={20} /><span>{Math.round(model.mixedCoverage * 100)}%</span></div>
@@ -808,8 +817,8 @@ function Simulator({planningMode,setPlanningMode}){
 
         {planningMode === "study" ? <ContainerStudy selectedContainerKeys={selectedContainerKeys} onToggleContainer={toggleStudyContainer} onContinue={() => setPlanningMode("custom")} /> : planningMode === "stack" ? <StackingAnalysis /> : <>
         <section className="summary-grid">
-          <SummaryCard icon={<Warehouse />} label="Lagerkapasitet" value={model.totalFloorSlots} unit="gulvplasser" />
-          <SummaryCard icon={<Boxes />} label="Blandet behov" value={model.requiredFloorSlots} unit="gulvplasser" />
+          <SummaryCard icon={<Warehouse />} label={ark?"Containerplasser · Lager 1 og 2":"Lagerkapasitet"} value={model.totalFloorSlots} unit="gulvplasser" />
+          <SummaryCard icon={<Boxes />} label={ark?"Behov for containerplasser":"Blandet behov"} value={model.requiredFloorSlots} unit="gulvplasser" />
           <SummaryCard icon={<Package />} label="Valgt last" value={customPackageCount} unit="kolli" />
           <SummaryCard icon={<Layers />} label="Stablehøyde" value={model.levels} unit="nivåer" />
         </section>
@@ -842,7 +851,7 @@ function Simulator({planningMode,setPlanningMode}){
               {reserveTransportAisle && <div>{model.transportContainerWidth.toFixed(3)} m containerbredde + 2 × {transportAisleSideClearance.toFixed(2)} m slingring. Feltet vises i plantegningen og trekkes fra kapasiteten.</div>}
             </div>
             <Slider label="Veggklarering" value={wallClearance} min={0} max={1.5} step={0.1} unit="m" onChange={setWallClearance} />
-            <Toggle label={ark?"Ta med Lager 3":"Ta med rosa felt i Lager 2"} checked={useLager2Extension} onChange={setUseLager2Extension} />
+            <Toggle label={ark?"Ta med Lager 3 for løse stålkasser":"Ta med rosa felt i Lager 2"} checked={useLager2Extension} onChange={setUseLager2Extension} />
             <Toggle label="Ta med gule slusefelt som lagerareal" checked={includeMarkedAreas} onChange={setIncludeMarkedAreas} />
 
             <PanelTitle icon={<Shield />} title="Container og grenser" />
@@ -902,7 +911,7 @@ function Simulator({planningMode,setPlanningMode}){
             <div className="stage-header">
               <div>
                 <h2>{ark?"Lagerplan · ARK":"Arkitektbasert plassmodell"}</h2>
-                {ark&&<p>{formatNumber(model.totalNeed)} tønneekvivalenter · {model.requiredFloorSlots} av {model.totalFloorSlots} plasser. Trykk på en plass for å reservere den.</p>}
+                {ark&&<p>{formatNumber(model.totalNeed)} tønneekvivalenter · {model.requiredFloorSlots} av {model.totalFloorSlots} containerplasser. Lager 3 har {model.loose.placed.length} av {model.loose.requested} løse kasser. Trykk på en plass for å reservere den.</p>}
                 <p>Felles målestokk: total bredde {model.planWidth.toFixed(2)} m, visningslengde {model.planLength.toFixed(2)} m, stablehøyde {formatNumber(model.levels * model.container.height)} m.</p>
               </div>
               <div className="capacity-pill">{formatNumber(model.totalFootprintArea)} m² effektivt areal</div>
@@ -917,7 +926,7 @@ function Simulator({planningMode,setPlanningMode}){
                 <span>Per container</span>
                 <span>Last / trailer</span>
               </div>
-              {model.loadRows.map((row) => (
+              {model.loadRows.map((row) => row.loose?<div className="table-row" key={row.key}><span><strong>{row.label}</strong><small>{row.dimensions}</small></span><span>Nei<small>{row.fit.reason}</small></span><span>Lager 3<small>Uten container</small></span><span>{model.loose.placed.filter(b=>b.key===row.key).length} av {row.packagesNeeded} plassert</span><span>{formatNumber(row.packageWeight)} kg/stk</span></div>:( 
                 <div className={`table-row ${row.fit.compatible ? "" : "incompatible"} ${row.selected ? "selected-row" : ""}`} key={row.key}>
                   <span><strong>{row.label}</strong><small>{row.dimensions}{row.selected ? " · lagt til" : ""} · valgt {row.containerChoice.shortLabel}</small></span>
                   <span>{row.fit.compatible ? "Ja" : "Nei"}<small>{row.fit.reason}</small></span>
@@ -1766,11 +1775,16 @@ function ArchitecturalPlan({ model, includeMarkedAreas, useLager2Extension }) {
           {model.roomModels.map((room) => <PlanRoom key={room.key} room={room} model={model} setDetail={setDetail} />)}
           <div className="separator" style={{ left: `${(16.85 / model.planWidth) * 100}%`, width: `${(separatorWidth / model.planWidth) * 100}%` }} />
           {model.ark?<><div className="ark-forroom">Forrom 1 · Personalareal</div><div className="ark-forroom second">Forrom 2</div>
-          {model.roomModels.length===2&&<div className="ark-forroom third">Lager 3 · utelatt</div>}
+          <div className="ark-forroom third loose-room" aria-label="Lager 3 · kun løse stålkasser">
+            {model.loose.aisle>0&&<div className="loose-aisle" style={{width:model.loose.aisle/model.loose.room.width*100+"%",left:(1-model.loose.aisle/model.loose.room.width)*50+"%"}}/>}
+            {!model.loose.placed.length&&<div className="loose-title">Lager 3<br/>{model.loose.enabled?"Kun løse stålkasser":"Utelatt"}</div>}
+            {model.loose.placed.map((box,i)=><div key={i} className="loose-box" title={box.label+" · løs stålkasse"} style={{left:box.x/model.loose.room.width*100+"%",bottom:box.y/model.loose.room.usableLength*100+"%",width:box.width/model.loose.room.width*100+"%",height:box.length/model.loose.room.usableLength*100+"%"}}>{box.label}</div>)}
+          </div>
           <div className="plan-measure horizontal overall-width"><span>Innvendig lagerbredde 34 200 mm</span></div></>:<PlanDimensions model={model} />}
         </div>
       </div>
-      <div className="room-totals">{model.roomModels.map(r=><div key={r.key}><strong>{r.label} · {r.floorSlots} plasser</strong><small>{r.width.toFixed(2)} × {r.displayLength.toFixed(3)} m · {r.blockedSlots.length} blokkert</small></div>)}</div>
+      <div className="room-totals">{model.roomModels.map(r=><div key={r.key}><strong>{r.label} · {r.floorSlots} plasser</strong><small>{r.width.toFixed(2)} × {r.displayLength.toFixed(3)} m · {r.blockedSlots.length} blokkert</small></div>)}{model.ark&&<div><strong>Lager 3 · {model.loose.placed.length} av {model.loose.requested} løse kasser</strong><small>{model.loose.enabled?"Uten containere · ett lag":"Utelatt"}</small></div>}</div>
+      {model.ark&&<p className="loose-note">Lager 3 er for stålkasser som ikke passer i noen valgt container. Kjente åpninger og begge retninger kontrolleres. Ukjente åpninger må verifiseres. Løs plassering er en skisse, og krever egen godkjenning.</p>}
       <div className="slot-detail">{detail || "Pek på en plass for å se container, last og antall nivåer."}</div>
       <div className="plan-legend">
         <span><i className="legend-storage" />Lagerareal</span>
@@ -1908,7 +1922,7 @@ function ConstraintPanel({ model }) {
     <section className="constraint-panel" aria-label="Dimensjonerende begrensninger">
       <div className="constraint-card main-limit">
         <span>Valgt lastkombinasjon</span>
-        <strong>{model.mixedCoverage >= 1 ? "Lageret dekker behovet" : "Lagerplass er begrensningen"}</strong>
+        <strong>{model.loose?.missing ? "Lager 3 mangler plass" : model.mixedCoverage >= 1 ? "Lageret dekker behovet" : "Lagerplass er begrensningen"}</strong>
         <small>{formatNumber(model.totalFloorSlots)} gulvplasser mot {formatNumber(model.requiredFloorSlots)} nødvendige gulvplasser etter stabling.</small>
       </div>
       {model.activeLoadRows.map((row) => (
@@ -2062,7 +2076,8 @@ function getLimitingConstraint({ fit, packingLimited, weightLimited, doseLimited
 
 function buildWarnings({ model, stackLimit, halfHeightStackLimit, drumWeight, steelWeight }) {
   const warnings = [];
-  if (model.mixedCoverage < 1) warnings.push({ level: "critical", text: `Valgt lastkombinasjon mangler ca. ${formatNumber(model.requiredFloorSlots - model.totalFloorSlots)} gulvplasser etter stabling.` });
+  if (model.loose?.missing) warnings.push({level:"critical",text:"Lager 3 mangler plass til "+model.loose.missing+" løse stålkasser."});
+  if (model.requiredFloorSlots>model.totalFloorSlots) warnings.push({ level: "critical", text: `Valgt lastkombinasjon mangler ca. ${formatNumber(model.requiredFloorSlots - model.totalFloorSlots)} gulvplasser etter stabling.` });
   if (stackLimit > 4) warnings.push({ level: "warn", text: "5 i høyden er kun testmodus. Nederste kasse/container må kontrolleres for trykkbelastning." });
   if (halfHeightStackLimit > 6) warnings.push({ level: "warn", text: "Mer enn 6 half-height-containere i høyden er testmodus. Stablelast og løfteoperasjon må verifiseres." });
   if (drumWeight > 330) warnings.push({ level: "critical", text: "Tønnevekt overstiger 330 kg UN-/spesifikasjonsgrensen fra rapporten." });

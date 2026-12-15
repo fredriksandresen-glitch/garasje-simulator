@@ -46,3 +46,8 @@
 .ark-layout .plan-room.lager3{background:#f9f6fa}
 @media(max-width:680px){.ark-layout .plan-canvas{padding:12px 12px 60px}}
 .plan-shell .container-footprint .payload-layer{inset:5% 29% 5% 4%}
+.ark-forroom.third.loose-room{display:block;background:#f9f3f8;overflow:hidden;border:1px solid #93718d}
+.loose-box{position:absolute;display:grid;place-items:center;font-size:clamp(9px,.78vw,12px);font-weight:700;border:1px solid #783465;color:#fff;background:#ac4388;border-radius:2px}
+.loose-note{margin:12px 0;font-size:.85rem;line-height:1.5;color:#4e6070}
+.loose-aisle{position:absolute;top:0;bottom:0;background:#d9e4e8}
+.loose-room .loose-title{position:absolute;inset:0;display:grid;place-items:center;color:#71415e;padding:4px;font-size:12px}

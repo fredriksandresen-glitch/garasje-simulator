@@ -56,3 +56,43 @@ export function distributeArk(rooms,queue){
   const rest=[...pools.values()].flat();
   return assigned.map(stack=>stack||rest.shift());
 }
+
+// Unknown opening dimensions are not evidence of an impossible entry.
+export function steelEntry(c,size,orientation="auto"){
+  const directions=["straight","rotated"].filter(o=>orientation==="auto"||o===orientation);
+  return directions.filter(o=>{
+    const [l,w]=o==="straight"?[size.length,size.width]:[size.width,size.length];
+    if(l>c.usableLength||w>c.usableWidth||size.height>c.usableHeight)return false;
+    const topKnown=Number.isFinite(c.topOpeningLength)&&Number.isFinite(c.topOpeningWidth);
+    const doorKnown=Number.isFinite(c.doorOpeningWidth)&&Number.isFinite(c.doorOpeningHeight);
+    return !topKnown||!doorKnown||(l<=c.topOpeningLength&&w<=c.topOpeningWidth)||(w<=c.doorOpeningWidth&&size.height<=c.doorOpeningHeight);
+  });
+}
+
+// Single layer only. Try the largest footprints first, then fill from the back.
+export function loosePlan(rows,enabled,w,d,g,aisle,height){
+  const room=arkRooms.find(r=>r.key==="lager3");
+  const placed=[];
+  const requested=rows.reduce((n,r)=>n+r.packagesNeeded,0);
+  const middle=room.width/2;
+  const zones=aisle?[[w,middle-aisle/2],[middle+aisle/2,room.width-w]]:[[w,room.width-w]];
+  const sorted=[...rows].sort((a,b)=>b.size.width*b.size.length-a.size.width*a.size.length);
+  if(enabled)for(const row of sorted){
+    if(row.size.height>height)continue;
+    for(let i=0;i<row.packagesNeeded;i++){
+      let found=null;
+      const ys=[w,...placed.map(r=>r.y+r.length+g)].sort((a,b)=>a-b);
+      search:for(const y of ys)for(const [left,right] of zones){
+        const xs=[left,...placed.map(r=>r.x+r.width+g).filter(x=>x>=left)].sort((a,b)=>a-b);
+        for(const x of xs)for(const [width,length] of [[row.size.width,row.size.length],[row.size.length,row.size.width]]){
+          if(x+width>right+1e-8||y+length>room.usableLength-Math.max(w,d)+1e-8)continue;
+          if(placed.some(r=>x<r.x+r.width+g-1e-8&&r.x<x+width+g-1e-8&&y<r.y+r.length+g-1e-8&&r.y<y+length+g-1e-8))continue;
+          found={x,y,width,length,label:row.shortLabel,key:row.key};break search;
+        }
+      }
+      if(!found)break;
+      placed.push(found);
+    }
+  }
+  return {room,enabled,placed,requested,missing:requested-placed.length,aisle};
+}
