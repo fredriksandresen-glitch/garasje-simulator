@@ -84,7 +84,7 @@ export default function AlgecoShell({container:c,mode,doorsOpen}){
       </group>)}
       <Door side={k} open={doorsOpen}/>
     </group>)}
-    <Roof raised={mode==="raised"}/>
+    {mode!=="top" && <Roof raised={mode==="raised"}/>}
     <gridHelper args={[5,20,"#426070","#243943"]} position={[0,b-.006,0]}/>
   </group>;
 }

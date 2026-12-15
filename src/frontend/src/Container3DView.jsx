@@ -1,23 +1,24 @@
+import {cargoPositions,entryFrame} from './cargoPositions.js';
 import AlgecoShell from './AlgecoShell.jsx';
 import React from "react";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useFrame } from "@react-three/fiber";
 import { Edges, Line, OrbitControls } from "@react-three/drei";
 
-export default function Container3DView({ container, load, result, spacing, mode = "inside", doorsOpen = false }) {
+export default function Container3DView({ container, load, result, spacing, mode = "inside", doorsOpen = false, demo, run, onPlaced }) {
   const maxDim = Math.max(container.usableLength, container.usableWidth, container.usableHeight);
-  const cameraPosition = mode !== "inside" ? [3.7, 2.75, 4.25] : [container.usableWidth * 1.65, Math.max(container.usableHeight * 2.1, maxDim * 0.72), container.usableLength * 1.35];
+  const cameraPosition = demo==="front" ? [3.2,2.5,8.1] : demo==="top" ? [4.6,4.3,5.4] : mode !== "inside" ? [3.7, 2.75, 4.25] : [container.usableWidth * 1.65, Math.max(container.usableHeight * 2.1, maxDim * 0.72), container.usableLength * 1.35];
   const sceneKey = `${container.usableLength}-${container.usableHeight}-${load.packKey}-${result.selectedOrientation}`;
 
   return (
-    <Canvas key={sceneKey} dpr={[1, 1.75]} camera={{ position: cameraPosition, fov: 42, near: 0.05, far: 100 }} gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}>
+    <Canvas key={sceneKey+demo} dpr={[1, 1.75]} camera={{ position: cameraPosition, fov: 42, near: 0.05, far: 100 }} gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}>
       <ambientLight intensity={0.8} />
       <hemisphereLight args={["#b9f5ed", "#15262c", 1.15]} />
       <directionalLight position={[4, 7, 5]} intensity={2.2} castShadow />
       {mode === "inside" ? <ContainerMesh container={container} /> : <AlgecoShell container={container} mode={mode} doorsOpen={doorsOpen} />}
-      <CargoGrid load={load} result={result} spacing={spacing} />
+      {demo ? <EntryDemo key={[run,result.itemLength,result.itemWidth,load.size.height,result.compatible,spacing,result.rows,result.cols].join("-")} demo={demo} load={load} result={result} container={container} spacing={spacing} onPlaced={onPlaced}/> : <CargoGrid load={load} result={result} spacing={spacing} />}
       {mode === "inside" && result.compatible && <ClearanceGuides container={container} result={result} />}
       {mode === "inside" && result.compatible && <OpeningComparison container={container} result={result} />}
-      <OrbitControls makeDefault target={[0, container.usableHeight * 0.34, 0]} enableDamping dampingFactor={0.08} minDistance={maxDim * 0.7} maxDistance={maxDim * 4.5} maxPolarAngle={Math.PI * 0.49} />
+      <OrbitControls makeDefault target={demo==="front"?[0,.55,1.45]:demo==="top"?[0,1.35,0]:[0, container.usableHeight * 0.34, 0]} enableDamping dampingFactor={0.08} minDistance={maxDim * 0.7} maxDistance={maxDim * 4.5} maxPolarAngle={Math.PI * 0.49} />
     </Canvas>
   );
 }
@@ -186,49 +187,113 @@ function HardTopSideProfile({ intrusion, width, height, length }) {
 }
 
 function CargoGrid({ load, result, spacing }) {
-  const meshes = [];
-  const visibleRows = Math.max(1, result.rows);
-  const visibleCols = Math.max(1, result.cols);
-  const visibleLength = visibleRows * result.itemLength + Math.max(0, visibleRows - 1) * spacing;
-  const visibleWidth = visibleCols * result.itemWidth + Math.max(0, visibleCols - 1) * spacing;
-  for (let row = 0; row < visibleRows; row += 1) {
-    for (let col = 0; col < visibleCols; col += 1) {
-      const x = -visibleWidth / 2 + result.itemWidth / 2 + col * (result.itemWidth + spacing);
-      const z = -visibleLength / 2 + result.itemLength / 2 + row * (result.itemLength + spacing);
-      meshes.push(<CargoMesh key={`${row}-${col}`} load={load} result={result} position={[x, result.usedHeight / 2, z]} incompatible={!result.compatible} />);
-    }
+  return <group>{cargoPositions(result,spacing).map((position,i)=>
+    <CargoMesh key={i} load={load} result={result} position={position} incompatible={!result.compatible}/>
+  )}</group>;
+}
+
+// Amentum RPT-0003, figures 1 and 4. Dimensions in metres.
+function Kokille({position,rotated,warning}) {
+  function piece(key,x,y,z,w,h,l) {
+    return <mesh key={key} position={[x,y-.45,z]} castShadow receiveShadow>
+      <boxGeometry args={[w,h,l]}/>
+      <meshStandardMaterial color={warning?"#da8264":"#c4c0b5"} roughness={.96}/>
+      <Edges color={warning?"#95351c":"#847e73"} threshold={25}/>
+    </mesh>;
   }
-  return <group>{meshes}</group>;
+  return <group position={position} rotation={[0,rotated?Math.PI/2:0,0]}>
+    {piece("base",0,.15,0,.8,.1,1.2)}
+    {[-1,1].map(k=>piece("foot"+k,k*.35,.05,0,.1,.1,1.2))}
+    {[-1,1].map(k=>piece("wall"+k,k*.35,.55,0,.1,.7,1.2))}
+    {[-1,1].map(k=>piece("end"+k,0,.55,k*.55,.6,.7,.1))}
+  </group>;
+}
+
+function Drum210({position,warning,rotated}) {
+  // Nominal envelope Ø610 x 877. The closure projects 20 mm on one side.
+  const paint=warning?"#cf593e":"#279b86";
+  const metal=warning?"#ff9870":"#c2d0d5";
+  return <group position={position} rotation={[0,rotated?Math.PI/2:0,0]}>
+    <mesh castShadow receiveShadow>
+      <cylinderGeometry args={[.289,.289,.852,64]}/>
+      <meshStandardMaterial color={paint} metalness={.35} roughness={.5}/>
+    </mesh>
+    {[-.4305,.4265,-.143,.143].map((y,i)=>
+      <mesh key={i} position={[0,y,0]} castShadow>
+        <cylinderGeometry args={[i===0?.296:.305,i===0?.296:.305,i===0?.016:i===1?.024:.028,64]}/>
+        <meshStandardMaterial color={i===1?metal:paint} metalness={.48} roughness={.38}/>
+      </mesh>)}
+    {[-.173,-.115,.115,.173].map(y=>
+      <mesh key={y} position={[0,y,0]} rotation={[Math.PI/2,0,0]}>
+        <torusGeometry args={[.29,.006,8,64]}/>
+        <meshStandardMaterial color={paint} metalness={.32}/>
+      </mesh>)}
+    <mesh position={[0,.436,0]}>
+      <cylinderGeometry args={[.284,.284,.005,64]}/>
+      <meshStandardMaterial color={paint} metalness={.35}/>
+    </mesh>
+    <mesh position={[.311,.422,0]}>
+      <boxGeometry args={[.028,.032,.084]}/>
+      <meshStandardMaterial color={metal} metalness={.6}/>
+    </mesh>
+  </group>;
 }
 
 function CargoMesh({ load, result, position, incompatible = false }) {
-  if (load.packKey === "drum") {
-    const radius = load.size.width / 2;
-    const ringRadius = radius * 1.015;
-    return (
-      <group position={position}>
-        <mesh castShadow receiveShadow>
-          <cylinderGeometry args={[radius, radius, load.size.height, 32]} />
-          <meshStandardMaterial color={incompatible ? "#d5674f" : "#42c9a2"} transparent={incompatible} opacity={incompatible ? 0.78 : 1} metalness={0.48} roughness={0.34} />
-        </mesh>
-        {[-load.size.height * 0.47, 0, load.size.height * 0.47].map((y) => (
-          <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[ringRadius, Math.max(0.009, radius * 0.035), 8, 32]} />
-            <meshStandardMaterial color="#a6f1dc" metalness={0.7} roughness={0.24} />
-          </mesh>
-        ))}
-      </group>
-    );
-  }
-
-  const color = incompatible ? "#d5674f" : load.packKey === "kokille" ? "#e6a33b" : "#4f83bd";
+  const rotated=result.selectedOrientation==="rotated";
+  if(load.packKey==="kokille")return <Kokille position={position} rotated={rotated} warning={incompatible}/>;
+  if(load.packKey==="drum")return <Drum210 position={position} rotated={rotated} warning={incompatible}/>;
+  const color = incompatible ? "#d5674f" : "#4f83bd";
   const edgeColor = incompatible ? "#ffb3a3" : load.packKey === "kokille" ? "#ffd17a" : "#a5d4ff";
   return (
     <mesh position={position} castShadow receiveShadow>
-      <boxGeometry args={[result.itemWidth, result.itemHeight, result.itemLength]} />
+      <boxGeometry args={[result.itemWidth, load.size.height, result.itemLength]} />
       <meshStandardMaterial color={color} transparent={incompatible} opacity={incompatible ? 0.78 : 1} metalness={0.34} roughness={0.46} />
       <Edges scale={1.002} color={edgeColor} />
     </mesh>
   );
 }
 
+
+function EntryDemo({demo,load,result,container,spacing,onPlaced}) {
+  const refs=React.useRef([]), elapsed=React.useRef(0), last=React.useRef(-1);
+  const reduced=React.useMemo(()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches,[]);
+  const top=demo==="top";
+  const pass=result.compatible && (top?result.topAccess:result.frontAccess).compatible;
+  const h=load.size.height/2;
+  const slots=React.useMemo(()=>pass?cargoPositions(result,spacing):[[0,h,0]],[pass,result,spacing,h]);
+  const stop=top?1.38+h:1.60+result.itemLength/2;
+  const start=stop+0.72;
+  const duration=!pass?1.2:load.packKey==="drum"?.48:1.35;
+  const clamp=(v,span)=>Math.sign(v)*Math.min(Math.abs(v),Math.max(0,span/2));
+  useFrame((_,dt)=>{
+    if(last.current===slots.length)return;
+    elapsed.current+=Math.min(dt,.1);
+    const {done,progress}=entryFrame(reduced?Infinity:elapsed.current-(top?.25:.95),slots.length,duration);
+    if(last.current!==done){
+      onPlaced(pass?done:0);
+      last.current=done;
+    }
+    slots.forEach(([x,y,z],i)=>{
+      const mesh=refs.current[i];
+      mesh.visible=i<=done;
+      if(i>done)return;
+      const t=i<done?1:progress;
+      const end=pass?(top?y:z):stop;
+      const axis=start+(end-start)*t;
+      // Stay within the opening until the trailing edge clears the frame.
+      const free=top?container.usableHeight-h:container.usableLength/2-result.itemLength/2;
+      const slide=pass && free>end?Math.max(0,Math.min(1,(free-axis)/(free-end))):0;
+      const blend=(dest,span)=>dest*slide+clamp(dest,span)*(1-slide);
+      const xx=blend(x,(top?container.topOpeningWidth:container.doorOpeningWidth)-result.itemWidth);
+      mesh.position.set(xx,top?axis:y,top?blend(z,container.topOpeningLength-result.itemLength):axis);
+    });
+  });
+  const color=pass?"#43f1ce":"#ff765e";
+  return <>
+    {slots.map((_,i)=><group key={i} ref={el=>{refs.current[i]=el}} visible={false}>
+      <CargoMesh load={load} result={result} position={[0,0,0]} incompatible={!pass}/>
+    </group>)}
+    {top?<RectangleLine width={container.topOpeningWidth} height={container.topOpeningLength} position={[0,1.30,0]} rotation={[Math.PI/2,0,0]} color={color}/>:<RectangleLine width={container.doorOpeningWidth} height={container.doorOpeningHeight} position={[0,.521,1.51]} rotation={[0,0,0]} color={color}/>}
+  </>;
+}

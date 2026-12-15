@@ -1,3 +1,4 @@
+import TransportIndex from './TransportIndex.jsx';
 import {loosePlan,steelEntry,arkGrid,arkRooms,arkDefaults,arkLoads,distributeArk} from "./arkPlan.js";
 
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -232,7 +233,7 @@ const containerTypes = {
 
 const optionalConstraints = {
   grossWeight: { label: "Maks bruttovekt per container" },
-  dose: { label: "Maks dose per container" },
+  dose: { label: "Scenario · sum kontaktdoserater" },
   trailer: { label: "Maks trailerlast" },
   drumPacking: { label: "Maks 210L per container" },
   steelPacking: { label: "Maks stålkasser per container" },
@@ -902,7 +903,7 @@ function Simulator({planningMode,setPlanningMode}){
             <Slider label="Tønnevekt" value={drumWeight} min={50} max={700} step={5} unit="kg" onChange={setDrumWeight} />
             <Slider label="Stålkassevekt" value={steelWeight} min={500} max={4000} step={25} unit="kg" onChange={setSteelWeight} />
             <Slider label="Kokillevekt" value={kokilleWeight} min={200} max={5000} step={50} unit="kg" onChange={setKokilleWeight} />
-            <Slider label="Dose per tønne" value={drumDose} min={0.01} max={3} step={0.01} unit="mSv/h" onChange={setDrumDose} />
+            <div className="container-note">Summen av kontaktdoserater er kun et scenario. Den gir verken TI eller doseraten utenpå en container. Se Transportindeks under planen.</div><Slider label="Dose per tønne" value={drumDose} min={0.01} max={3} step={0.01} unit="mSv/h" onChange={setDrumDose} />
             <Slider label="Dose per stålkasse" value={steelDose} min={0.01} max={8} step={0.05} unit="mSv/h" onChange={setSteelDose} />
             <Slider label="Dose per kokille" value={kokilleDose} min={0.01} max={8} step={0.05} unit="mSv/h" onChange={setKokilleDose} />
           </aside>
@@ -918,13 +919,14 @@ function Simulator({planningMode,setPlanningMode}){
             </div>
             <ArchitecturalPlan model={model} includeMarkedAreas={includeMarkedAreas} useLager2Extension={useLager2Extension} />
             <ConstraintPanel model={model} />
+            <TransportIndex />
             <div className="results-table">
               <div className="table-row table-head">
                 <span>Lasttype</span>
                 <span>Passer i valgt container</span>
                 <span>Begrensning</span>
                 <span>Per container</span>
-                <span>Last / trailer</span>
+                <span>Last / trailer etter vekt</span>
               </div>
               {model.loadRows.map((row) => row.loose?<div className="table-row" key={row.key}><span><strong>{row.label}</strong><small>{row.dimensions}</small></span><span>Nei<small>{row.fit.reason}</small></span><span>Lager 3<small>Uten container</small></span><span>{model.loose.placed.filter(b=>b.key===row.key).length} av {row.packagesNeeded} plassert</span><span>{formatNumber(row.packageWeight)} kg/stk</span></div>:( 
                 <div className={`table-row ${row.fit.compatible ? "" : "incompatible"} ${row.selected ? "selected-row" : ""}`} key={row.key}>
@@ -932,7 +934,7 @@ function Simulator({planningMode,setPlanningMode}){
                   <span>{row.fit.compatible ? "Ja" : "Nei"}<small>{row.fit.reason}</small></span>
                   <span><Badge type={row.limiting.key}>{row.limiting.label}</Badge><small>{row.limiting.hint}</small></span>
                   <span>{row.perContainer} stk<small>Vekt {formatLimit(row.weightLimited)} · dose {formatLimit(row.doseLimited)} · mønster {row.packingLimited} · {row.stackLevels} nivåer</small></span>
-                  <span>{formatNumber(row.loadedWeight)} kg{row.containersPerTrailer === null ? "" : ` / ${row.containersPerTrailer} cont.`}<small>{formatNumber(row.loadedDose)} mSv/h · behov {formatNumber(row.containersNeeded)} cont.</small></span>
+                  <span>{formatNumber(row.loadedWeight)} kg{row.containersPerTrailer === null ? "" : ` / ${row.containersPerTrailer} cont.`}<small>Behov {formatNumber(row.containersNeeded)} cont.</small></span>
                 </div>
               ))}
             </div>
@@ -1235,6 +1237,10 @@ async function waitForReportCanvases(elements, timeoutMs = 5000) {
 
 function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }) {
   const [doorsOpen, setDoorsOpen] = useState(false);
+  const [demo,setDemo] = useState(null);
+  const [run,setRun] = useState(0);
+  const [progress,setProgress] = useState({});
+
   const [shellMode, setShellMode] = useState("closed");
   const [studyContainerKey, setStudyContainerKey] = usePersistentState("studyContainer", "iso10");
   const [customStudyContainer, setCustomStudyContainer] = usePersistentState("customStudyContainer", customStudyContainerDefaults);
@@ -1255,6 +1261,10 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
   const customContainer = useMemo(() => buildCustomStudyContainer(customStudyContainer), [customStudyContainer]);
   const container = studyContainerKey === "custom" ? customContainer : studyContainerOptions[studyContainerKey] || containerTypes.iso10;
   const load = loadTypes[studyLoadKey] || loadTypes.steel1;
+  const sequenceId=[studyContainerKey,studyLoadKey,studyOrientation,studySpacing,demo,run].join("|");
+  const placedCount=progress.id===sequenceId?progress.count:0;
+  useEffect(()=>{setProgress({});},[sequenceId]);
+  useEffect(()=>setDemo(null),[studyContainerKey]);
   const result = useMemo(() => getPackingStudy(container, load, studyOrientation, studySpacing), [container, load, studyOrientation, studySpacing]);
   const reportLoadRows = useMemo(() => buildContainerReportLoadRows(container, studySpacing), [container, studySpacing]);
   const reportPreviewRows = useMemo(() => reportLoadRows.filter((row) => row.key !== studyLoadKey), [reportLoadRows, studyLoadKey]);
@@ -1360,16 +1370,25 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
           {studyContainerKey === "hardtop10hhbk2" && <div className="ga-tools">
             <div role="group" aria-label="Visning av 10-fots HH BK2">
               {[["closed","Utvendig"],["raised","Løftet tak"],["inside","Last og klaringer"]].map(([key,label]) =>
-                <button key={key} type="button" aria-pressed={shellMode===key} onClick={()=>setShellMode(key)}>{label}</button>)}
-              <button type="button" aria-pressed={shellMode!=="inside" && doorsOpen}
+                <button key={key} type="button" aria-pressed={!demo && shellMode===key} onClick={()=>{setDemo(null);setShellMode(key)}}>{label}</button>)}
+              <button type="button" hidden={!!demo} aria-pressed={shellMode!=="inside" && doorsOpen}
                 onClick={()=>{
                   if(shellMode==="inside"){setShellMode("closed");setDoorsOpen(true);}
                   else setDoorsOpen(open=>!open);
                 }}>{shellMode!=="inside" && doorsOpen?"Lukk frontdører":"Åpne frontdører"}</button>
+              <button type="button" aria-pressed={!!demo} onClick={()=>setDemo(demo?null:result.frontAccess.compatible?"front":"top")}>{demo?"Avslutt innlasting":"Vis innlasting"}</button>
             </div>
+            {demo && <div role="group" aria-label="Innlastingsvei">
+              <button type="button" aria-pressed={demo==="front"} onClick={()=>setDemo("front")}>Gjennom fronten</button>
+              <button type="button" aria-pressed={demo==="top"} onClick={()=>setDemo("top")}>Ovenfra</button>
+              <button type="button" onClick={()=>setRun(n=>n+1)}>Vis på nytt</button>
+            </div>}
+            {demo && <small role="status">{demo==="top"?"Toppåpning":"Frontdør"} · {!result.compatible?"Kolliet passer ikke innvendig.":!(demo==="top"?result.topAccess:result.frontAccess).compatible?"Stopp ved åpningen. Kolliet passer ikke i valgt retning.":(placedCount===result.count?"Ferdig":"Innlasting")+" · "+placedCount+" av "+result.count+" kolli på plass."} Illustrasjon uten løfteutstyr og toleranser.</small>}
             <small>10HH GA · Utvendig 2 991 × 2 438 × 1 450 mm · Beslag og farge er illustrative.</small>
           </div>}
-          <Container3DView doorsOpen={doorsOpen} mode={studyContainerKey === "hardtop10hhbk2" ? shellMode : "inside"} container={container} load={load} result={result} spacing={studySpacing} />
+          <Container3DView demo={studyContainerKey==="hardtop10hhbk2"?demo:null} run={sequenceId} onPlaced={count=>setProgress({id:sequenceId,count})} doorsOpen={doorsOpen} mode={studyContainerKey === "hardtop10hhbk2" ? shellMode : "inside"} container={container} load={load} result={result} spacing={studySpacing} />
+          {load.packKey==="drum" && <div className="container-note" role="note">Amentum fig. 1 · Ø610 × H877 mm. Bredden over låsen er 630 mm. Beregningen bruker Ø610 mm. {studySpacing<.02?"Valgt avstand er under 20 mm. Låsen kan komme i konflikt med nabotønnen.":"Kontroller låsens retning og klaring mot veggen."}</div>}
+          {load.packKey==="kokille" && <div className="container-note">Amentum fig. 4 · Betongkokille vist uten lokk som i snittet. Hulrom 1 000 × 600 × 700 mm. Utsparing under bunnen 100 mm.</div>}
           <div className="study-axis"><span>Innvendig L {container.usableLength.toFixed(3)} m</span><span>B {container.usableWidth.toFixed(3)} m</span><span>H {container.usableHeight.toFixed(3)} m</span></div>
           <div className="study-load-axis"><strong>{load.label}</strong><span>L {load.size.length.toFixed(3)} × B {load.size.width.toFixed(3)} × H {load.size.height.toFixed(3)} m</span><small>{result.selectedOrientation === "rotated" ? "90° rotert i containeren" : "Standardretning i containeren"}</small></div>
         </div>
@@ -1686,19 +1705,19 @@ function ReportSetting({ label, value, min, step, suffix, onChange }) {
   return <label><span>{label}</span><div><input type="number" min={min} step={step} value={value} onChange={(event) => onChange(event.target.value)} /><small>{suffix}</small></div></label>;
 }
 
-function Container3DView({ container, load, result, spacing, mode = "inside", doorsOpen = false }) {
+function Container3DView({ container, load, result, spacing, mode = "inside", doorsOpen = false, demo, run, onPlaced }) {
   const resetKey = `${container.usableLength}-${container.usableHeight}-${load.size.length}-${load.size.width}-${load.size.height}-${result.selectedOrientation}`;
 
   return (
     <div className={`study-webgl ${result.compatible ? "" : "incompatible"}`}>
       <ThreeErrorBoundary resetKey={resetKey}>
         <Suspense fallback={<div className="study-webgl-fallback">Laster 3D-visning …</div>}>
-          <Container3DScene doorsOpen={doorsOpen} mode={mode} container={container} load={load} result={result} spacing={spacing} />
+          <Container3DScene onPlaced={onPlaced} demo={demo} run={run} doorsOpen={demo?demo==="front":doorsOpen} mode={demo||mode} container={container} load={load} result={result} spacing={spacing} />
         </Suspense>
       </ThreeErrorBoundary>
-      {mode === "inside" && result.compatible && <ClearanceOverlay result={result} container={container} />}
+      {!demo && mode === "inside" && result.compatible && <ClearanceOverlay result={result} container={container} />}
       <div className="study-view-hint">Dra for å rotere · rull for å zoome · høyreklikk for å panorere</div>
-      {mode === "inside" && !result.compatible && <div className="study-no-fit"><AlertTriangle size={26} /><strong>Passer ikke</strong><span>{result.reason}</span></div>}
+      {!demo && mode === "inside" && !result.compatible && <div className="study-no-fit"><AlertTriangle size={26} /><strong>Passer ikke</strong><span>{result.reason}</span></div>}
     </div>
   );
 }
@@ -2074,7 +2093,7 @@ function getLimitingConstraint({ fit, packingLimited, weightLimited, doseLimited
   const candidates = [
     { key: "packing", label: "Pakkemønster", value: packingLimited, hint: "Endre maks stk per container" },
     { key: "weight", label: "Vekt pr container", value: weightLimited, hint: "Endre bruttovekt eller kollivekt" },
-    { key: "dose", label: "Dose pr container", value: doseLimited, hint: "Endre dosegrense eller kollidose" }
+    { key: "dose", label: "Doseratescenario", value: doseLimited, hint: "Kun scenario, ikke målt doserate" }
   ];
   const limiting = candidates.find((candidate) => candidate.value === perContainer) || candidates[0];
   return limiting;
@@ -2114,7 +2133,7 @@ function QuantityControl({ label, detail, value, onChange }) {
 function ActiveConstraint({ constraintKey, onRemove, values, setters }) {
   const controls = {
     grossWeight: <Slider label="Maks bruttovekt per container" value={values.containerGrossLimit} min={3000} max={30000} step={500} unit="kg" onChange={setters.setContainerGrossLimit} />,
-    dose: <Slider label="Maks dose per container" value={values.containerDoseLimit} min={0.2} max={10} step={0.1} unit="mSv/h" onChange={setters.setContainerDoseLimit} />,
+    dose: <Slider label="Scenario · sum kontaktdoserater" value={values.containerDoseLimit} min={0.2} max={10} step={0.1} unit="mSv/h" onChange={setters.setContainerDoseLimit} />,
     trailer: <Slider label="Maks trailerlast" value={values.trailerLimit} min={8000} max={50000} step={1000} unit="kg" onChange={setters.setTrailerLimit} />,
     drumPacking: <Slider label="Maks 210L per container" value={values.drumPackLimit} min={1} max={24} step={1} unit="stk" onChange={setters.setDrumPackLimit} />,
     steelPacking: <Slider label="Maks stålkasser per container" value={values.steelPackLimit} min={1} max={4} step={1} unit="stk" onChange={setters.setSteelPackLimit} />,

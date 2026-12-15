@@ -1,0 +1,10 @@
+.ti-study{background:#fff;color:#183741;padding:20px;border:1px solid #ccdcde;border-radius:14px;margin:16px 0;font-size:14px;line-height:1.5}
+.ti-study h3{margin:0;font-size:19px}
+.ti-study button,.ti-study input{border-radius:7px;padding:9px 12px;font:inherit}
+.ti-study input{display:block;width:100%;border:1px solid #98afb2;background:white;color:#16343b}
+.ti-study button{background:#12675f;color:white;border:0;cursor:pointer}
+.ti-line{display:flex;align-items:center;flex-wrap:wrap;gap:16px;padding:12px 0}
+.ti-line label{flex:1 1 225px;max-width:420px}
+.ti-line output{font-weight:700}
+.ti-study a{color:#09635c}
+.ti-line .ti-over{color:#ad321a}
