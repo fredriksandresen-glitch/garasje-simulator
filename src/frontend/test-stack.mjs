@@ -56,3 +56,11 @@ for(let n=1;n<=12;n++){
  assert.equal(targetLevel(n-1,9999,37,n),0)
 }
 console.log(moves,'reorder checks passed')
+import {margins} from './src/stackMargins.mjs'
+const n3=q=>margins({unitWeight:4941,payloadWeight:q*4941,grossWeight:1520+q*4941},{payload:8640,maxGross:10160})
+assert.equal(n3(2).rest,-1242)
+assert.equal(n3(1).rest,3699)
+assert.equal(n3(2).details.length,2)
+assert.match(n3(2).reduction,/1 færre/)
+console.log(n3(2),n3(1))
+assert.match(margins({quantity:2,payloadWeight:9882,grossWeight:11402},{payload:8640,maxGross:10160}).perUnit,/621 kg over/)

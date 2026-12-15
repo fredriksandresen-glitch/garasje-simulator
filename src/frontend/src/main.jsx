@@ -481,6 +481,7 @@ function buildArchitecturalWarehouseReport(container, settings) {
 
 function App() {
   const [planningMode, setPlanningMode] = usePersistentState("planningMode", "study");
+  useEffect(()=>{if(window.location.hash==="#stableanalyse")setPlanningMode("stack")},[]);
   return <Simulator key={planningMode==="ark"?"ark":"original"} planningMode={planningMode} setPlanningMode={setPlanningMode}/>;
 }
 function Simulator({planningMode,setPlanningMode}){
@@ -1656,8 +1657,8 @@ function StackingAnalysis() {
         <div className="stack-analysis-main">
           <section className="stack-side-card" aria-label="Lager og containerstabel sett fra siden">
             <div className="stack-side-heading"><div><h3>Lageret sett fra siden</h3><p>{container.shortLabel} · utvendig L {container.length.toFixed(3)} × H {container.height.toFixed(3)} m</p></div><strong>{levelDetails.length} nivåer · {stackHeight.toFixed(3)} m</strong></div>
-            <StackView onMove={moveLevel} levels={evaluatedLevels} container={container} spacing={packageSpacing} roof={roofHeight} reserve={topClearance} limit={allowedHeightLevels}/>
-          <p className="stack-caption">Velg nivå for å se vekt og høydereserve. Sideopprisset viser første kolli i hver rad. Målene gjelder uten pall. Beslag og profiler er illustrasjoner.</p>
+            <StackView specs={specs} onMove={moveLevel} levels={evaluatedLevels} container={container} spacing={packageSpacing} roof={roofHeight} reserve={topClearance} limit={allowedHeightLevels}/>
+          <p className="stack-caption">Vektmarginen viser den minste reserven for nyttelast og bruttovekt. Velg nivå for detaljer. Sideopprisset viser første kolli i hver rad. Målene gjelder uten pall. Beslag og profiler er illustrasjoner.</p>
           <p className="stack-caption">Geometrisk scenario. Prøvelast og antall nivåer må avklares for lagerbruk. Løft, gulvkapasitet og stabilitet er ikke vurdert.</p>
           </section>
 

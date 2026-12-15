@@ -1,3 +1,4 @@
+import {margins} from './stackMargins.mjs'
 import {targetLevel} from './stackDrag.mjs'
 import React,{useState} from 'react'
 import './stackView.css'
@@ -34,15 +35,29 @@ function Item({s,type,H}){
     </>}
   </g>
 }
-export default function StackView({levels,container:c,spacing,roof,reserve,limit,onMove}){
+export default function StackView({levels,container:c,spacing,roof,reserve,limit,specs={},onMove}){
   const [selection,select]=useState(0)
   const idx=Math.min(selection,levels.length-1),active=levels[idx]
   const all=levels.map(l=>slots(l,c,spacing))
   const current=all[idx]
   const H=c.height,L=c.length,W=c.width,total=levels.length*H
-  const scale=Math.min(425/Math.max(total,roof),315/L),x=64+(315-L*scale)/2
+  const scale=Math.min(425/Math.max(total,roof),239/L),x=57+(239-L*scale)/2
   const Y=m=>460-m*scale
   const bad=(l,i)=>!l.ownPass||l.stackingPass===false||i>=limit
+  const weights=levels.map(l=>margins(l,specs))
+  const reasons=levels.map((l,i)=>{
+    const a=[]
+    if(weights[i].rest<0)a.push(weights[i].summary)
+    if(l.blocked)a.push("Åpning for liten")
+    if(l.quantity>(l.capacity?.geometricCount??0))a.push((l.quantity-(l.capacity?.geometricCount??0))+" uten plass")
+    if(l.stackingPass===false)a.push("Last over +"+Math.abs(l.stackingMargin).toLocaleString("nb-NO")+" kg")
+    if(i>=limit){
+      const mm=Math.round(((i+1)*H-roof+reserve)*1000)
+      if(mm>0)a.push(mm+" mm for høyt")
+      if(specs.certifiedMax>0&&i+1>specs.certifiedMax)a.push("Maks "+specs.certifiedMax+" nivåer")
+    }
+    return a
+  })
   const pick=select
   const [drag,setDrag]=useState(null)
   const id=React.useId().replace(/:/g,'')
@@ -82,7 +97,12 @@ export default function StackView({levels,container:c,spacing,roof,reserve,limit
           {all[i].filter(s=>s.col===0).map((s,j)=><Item key={j} s={s} type={l.load.packKey} H={H}/>)}
           {[0,L-.15].map(a=>[0,H-.1].map(b=><rect key={a+'_'+b} x={a} y={b} width=".15" height=".1" fill="#58746c"/>))}
         </g>
-        {scale*H>17&&<text x="394" y={Y((i+.5)*H)+5} style={{fill:bad(l,i)?'#a3261c':idx===i?'#135941':'#314940'}}>N{i+1} · {l.quantity} stk</text>}
+        <g transform={`translate(0 ${Y((i+.5)*H)})`}>
+          {bad(l,i)&&<path d={`M321 0 H${x+L*scale+5} l8 -5 m-8 5 l8 5`} stroke="#ad281f" strokeWidth="2.6" fill="none"/>}
+          <rect x="324" y="-16" width="154" height="32" rx="5" fill={bad(l,i)?"#ffe1dc":"#e5efea"}/>
+          <text x="330" y="-2" style={{fontSize:12,fontWeight:700,fill:bad(l,i)?"#942018":"#234e40"}}>N{i+1} · {l.quantity} stk</text>
+          <text x="330" y="11" style={{fontSize:12,fontWeight:700,fill:bad(l,i)?"#942018":"#234e40"}}>{reasons[i][0]||weights[i].summary}</text>
+        </g>
       </g>)}
       <path d={`M55 ${Y(roof)}h407`} stroke="#ac6814" strokeWidth="2"/>
       <path d={`M55 ${Y(roof-reserve)}h407`} stroke="#ac6814" strokeDasharray="5 5"/>
@@ -94,8 +114,12 @@ export default function StackView({levels,container:c,spacing,roof,reserve,limit
       <text x="55" y="21">Tak {roof.toFixed(2)} m · reserve {reserve.toFixed(2)} m</text>
       <text x="55" y="486">{total>roof-reserve+1e-8?'Overskridelse':'Rest etter reserve'} · {Math.abs(roof-reserve-total).toFixed(2)} m</text>
     </svg>
+    {levels.map((l,i)=>bad(l,i)&&<div className="level-warning" key={i}>
+      <b>N{i+1} · {reasons[i].join(" · ")}</b>
+      {weights[i].reduction&&<><span>{weights[i].details.join("  /  ")}</span><b>{weights[i].reduction}</b><span>{weights[i].perUnit}</span></>}
+    </div>)}
     <div className="stack-focus">
-      <strong>Nivå {idx+1}</strong>
+      <strong>Nivå {idx+1}</strong><span>{weights[idx].perUnit}</span>{weights[idx].details.map(t=><span key={t}>{t}</span>)}
       <div>{levels.map((l,i)=><button type="button" key={i} aria-pressed={idx===i} aria-label={'Vis nivå '+(i+1)} onClick={()=>pick(i)}>{i+1}</button>)}</div>
       <b>{active.load?.label||'Tom container'} · {active.quantity} stk</b>
       {active.quantity>current.length&&<strong style={{color:'#a3261c'}}>{active.quantity-current.length} uten plass</strong>}
