@@ -1,0 +1,16 @@
+.ark{display:grid;grid-template-columns:minmax(310px,365px) minmax(0,1fr);gap:18px;color:#19332b}
+.ark aside,.ark article{padding:20px;background:#fff;border:1px solid #ccd7d1;border-radius:10px}
+.ark p{margin:10px 0;line-height:1.45}
+.ark label,.ark-status,.ark-presets,.ark-rooms{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ark label{padding:14px 0;border-top:1px solid #d9e3df;font-size:15px}
+.ark label small,.ark .ark-note{display:block;font-size:13px;color:#51685f;margin-top:5px}
+.ark button,.ark input,.ark select{border:1px solid #afc6bd;border-radius:5px;padding:8px;background:#f4f8f6;color:#16362c;font-weight:700;cursor:pointer}
+.ark input[type=number]{width:79px;cursor:text}
+.ark input[type=checkbox]{width:22px;height:22px;accent-color:#23634b}
+.ark-presets{margin-top:18px}
+.ark svg{display:block;width:100%;max-height:78vh;margin:auto}
+.ark svg g[role=button]{cursor:pointer}
+.ark svg g[role=button]:is(:hover,:focus) rect:first-of-type{stroke:#e09100;stroke-width:5px}
+.ark-rooms{margin:16px 0}
+.ark button:hover{background:#dcede5}
+@media(max-width:960px){.ark{grid-template-columns:1fr}.mode-tabs{overflow:auto}.mode-tabs button{flex-shrink:0}.ark article,.ark aside{padding:12px}}

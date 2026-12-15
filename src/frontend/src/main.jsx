@@ -1,3 +1,4 @@
+import ArkPlan from './ArkPlan.jsx';
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -503,7 +504,7 @@ function App() {
   const [showConstraintMenu, setShowConstraintMenu] = useState(false);
 
   useEffect(() => {
-    if (!['study', 'custom', 'stack'].includes(planningMode)) setPlanningMode("study");
+    if (!['study', 'custom', 'stack', 'ark'].includes(planningMode)) setPlanningMode("study");
   }, [planningMode, setPlanningMode]);
 
   const selectedContainerKeys = selectedStudyContainers.filter((key) => Boolean(studyContainerOptions[key]));
@@ -781,12 +782,13 @@ function App() {
         </header>
 
         <nav className="mode-tabs" aria-label="Planleggingsmodus">
+          <button type="button" className={planningMode === "ark" ? "active" : ""} onClick={() => setPlanningMode("ark")}>Fri last – ARK</button>
           <button type="button" className={planningMode === "study" ? "active" : ""} onClick={() => setPlanningMode("study")}>Containerstudie</button>
           <button type="button" className={planningMode === "custom" ? "active" : ""} disabled={selectedContainerKeys.length === 0} onClick={() => setPlanningMode("custom")}>Fri lastkombinasjon</button>
           <button type="button" className={planningMode === "stack" ? "active" : ""} onClick={() => setPlanningMode("stack")}>Stableanalyse</button>
         </nav>
 
-        {planningMode === "study" ? <ContainerStudy selectedContainerKeys={selectedContainerKeys} onToggleContainer={toggleStudyContainer} onContinue={() => setPlanningMode("custom")} /> : planningMode === "stack" ? <StackingAnalysis /> : <>
+        {planningMode === "ark" ? <ArkPlan useSaved={usePersistentState} /> : planningMode === "study" ? <ContainerStudy selectedContainerKeys={selectedContainerKeys} onToggleContainer={toggleStudyContainer} onContinue={() => setPlanningMode("custom")} /> : planningMode === "stack" ? <StackingAnalysis /> : <>
         <section className="summary-grid">
           <SummaryCard icon={<Warehouse />} label="Lagerkapasitet" value={model.totalFloorSlots} unit="gulvplasser" />
           <SummaryCard icon={<Boxes />} label="Blandet behov" value={model.requiredFloorSlots} unit="gulvplasser" />
@@ -2088,4 +2090,5 @@ function formatNumber(value) { if (!Number.isFinite(value)) return "∞"; return
 function formatLimit(value) { return Number.isFinite(value) ? formatNumber(value) : "ikke aktiv"; }
 
 createRoot(document.getElementById("root")).render(<App />);
+
 
