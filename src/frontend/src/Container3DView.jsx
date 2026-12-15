@@ -250,7 +250,7 @@ function CargoMesh({load,result,position,incompatible=false}){
       {[-1,0,1].map(i=>board("rail"+i,i*(w-.11)/2,.011,0,.11,.022,l))}
       {[-1,0,1].flatMap(i=>[-1,0,1].map(j=>board(i+":"+j,i*(w-.11)/2,.071,j*(l-.11)/2,.11,.098,.11)))}
     </group>
-    <UnitMesh load={load} result={{...result,itemWidth:result.cargoWidth,itemLength:result.cargoLength}} position={[0,.072,0]} incompatible={incompatible}/>
+    {result.pair?[-1,1].map(i=><Drum210 key={i} rotated={w>l} position={w>l?[i*result.offset,.072,0]:[0,.072,i*result.offset]} warning={incompatible}/>):<UnitMesh load={load} result={{...result,itemWidth:result.cargoWidth,itemLength:result.cargoLength}} position={[0,.072,0]} incompatible={incompatible}/>}
   </group>;
 }
 

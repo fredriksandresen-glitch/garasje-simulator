@@ -1242,11 +1242,17 @@ function bkStudy(container,load,orientation,spacing,settings){
   const pw=pallet?(wide?1.2:.8):0,pl=pallet?(wide?.8:1.2):0;
   const choices=(orientation==="auto"?["straight","rotated"]:[orientation]).map(dir=>{
     const rotated=dir==="rotated";
-    const cargoWidth=rotated?load.size.length:load.size.width;
-    const cargoLength=rotated?load.size.width:load.size.length;
+    const pair=pallet&&load.packKey==="drum"&&!!settings.pair;
+    const span=1.28;
+    const cargoWidth=pair?(wide?span:.63):rotated?load.size.length:load.size.width;
+    const cargoLength=pair?(wide?.63:span):rotated?load.size.width:load.size.length;
     const unit={width:Math.max(cargoWidth,pw),length:Math.max(cargoLength,pl),height:load.size.height+(pallet?.144:0)};
     const r=getPackingStudy(container,{...load,size:unit},"straight",spacing);
-    r.selectedOrientation=dir;
+    r.selectedOrientation=pair?(wide?"rotated":"straight"):dir;
+    r.canPair=load.packKey==="drum";
+    r.pair=pair;
+    r.overhangMM=pair?Math.round((span-1.2)*500000)/1000:0;
+    r.offset=pair?(span-.61)/2:0;
     r.cargoWidth=cargoWidth;r.cargoLength=cargoLength;
     r.pallet=pallet?{width:pw,length:pl}:null;
     r.door=checkDoor(container,load,{...r,itemWidth:cargoWidth,itemLength:cargoLength},settings);
@@ -1390,7 +1396,7 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
           <label className="study-field"><span>Lasttype</span><select value={studyLoadKey} onChange={(event) => setStudyLoadKey(event.target.value)}>{Object.entries(loadTypes).map(([key, item]) => <option key={key} value={key}>{item.label} · {item.dimensions}</option>)}</select></label>
           <div className="study-load-dimensions"><span>Valgt lastmål</span><strong>L {load.size.length.toFixed(3)} × B {load.size.width.toFixed(3)} × H {load.size.height.toFixed(3)} m</strong><small>{load.dimensions}</small></div>
           <div className="study-field"><span>Orientering</span><div className="study-segments">{Object.entries(studyOrientationOptions).map(([key, item]) => <button type="button" key={key} className={studyOrientation === key ? "active" : ""} onClick={() => setStudyOrientation(key)}>{item.label}</button>)}</div>{!result.compatible && result.alternativeOrientation && <button type="button" className="study-orientation-suggestion" onClick={() => setStudyOrientation(result.alternativeOrientation.orientation)}><RotateCw size={16} />{result.alternativeOrientation.orientation === "rotated" ? "90° rotert" : "Standardretning"} passer – bruk denne</button>}</div>
-          <label className="study-field study-slider"><span><span>Avstand mellom kolli</span><strong>{studySpacing.toFixed(2)} m</strong></span><input type="range" min="0" max="0.5" step="0.01" value={studySpacing} onChange={(event) => setStudySpacing(Number(event.target.value))} /></label>
+          <label className="study-field study-slider"><span><span>{result.pair?"Avstand mellom lastede paller":"Avstand mellom kolli"}</span><strong>{studySpacing.toFixed(2)} m</strong></span><input type="range" min="0" max="0.5" step="0.01" value={studySpacing} onChange={(event) => setStudySpacing(Number(event.target.value))} /></label>
           <div className="study-dimensions">
             <span>Utvendig container</span><strong>L {container.length.toFixed(3)} × B {container.width.toFixed(3)} × H {container.height.toFixed(3)} m</strong>
             <span>Innvendig container</span><strong>L {container.usableLength.toFixed(3)} × B {container.usableWidth.toFixed(3)} × H {container.usableHeight.toFixed(3)} m</strong>
@@ -1420,11 +1426,11 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
               <button type="button" aria-pressed={demo==="top"} onClick={()=>setDemo("top")}>Ovenfra</button>
               <button type="button" onClick={()=>setRun(n=>n+1)}>Vis på nytt</button>
             </div>}
-            {demo && <small role="status">{demo==="top"?"Toppåpning":"Frontdør"} · {!result.compatible?"Kolliet passer ikke innvendig.":!(demo==="top"?result.topAccess:result.frontAccess).compatible?"Stopp ved åpningen. Sjekk mål, løft og marginer.":(placedCount===countForDemo?"Ferdig":"Innlasting")+" · "+placedCount+" av "+countForDemo+" kolli på plass."} {truck.pallet?"Én europall per kolli. ":"Uten pall. "}{demo==="front"?"Rett inn med valgte marginer.":"Uten truckmarginer."} Geometri uten løfteredskap og toleranser.</small>}
+            {demo && <small role="status">{demo==="top"?"Toppåpning":"Frontdør"} · {!result.compatible?"Kolliet passer ikke innvendig.":!(demo==="top"?result.topAccess:result.frontAccess).compatible?"Stopp ved åpningen. Sjekk mål, løft og marginer.":(placedCount===countForDemo?"Ferdig":"Innlasting")+" · "+placedCount+" av "+countForDemo+(result.pair?" paller på plass.":" kolli på plass.")} {result.pair?"To tønner per pall. ":truck.pallet?"Én europall per kolli. ":"Uten pall. "}{demo==="front"?"Rett inn med valgte marginer.":"Uten truckmarginer."} Geometri uten løfteredskap og toleranser.</small>}
             <small>10HH GA · Utvendig 2 991 × 2 438 × 1 450 mm · Beslag og farge er illustrative.</small>
           </div>}
           <Container3DView demo={studyContainerKey==="hardtop10hhbk2"?demo:null} run={sequenceId} onPlaced={count=>setProgress({id:sequenceId,count})} doorsOpen={doorsOpen} mode={studyContainerKey === "hardtop10hhbk2" ? shellMode : "inside"} container={container} load={load} result={result} spacing={studySpacing} />
-          {load.packKey==="drum" && <div className="container-note" role="note">Amentum fig. 1 · Ø610 × H877 mm. Bredden over låsen er 630 mm. Beregningen bruker Ø610 mm. {studySpacing<.02?"Valgt avstand er under 20 mm. Låsen kan komme i konflikt med nabotønnen.":"Kontroller låsens retning og klaring mot veggen."}</div>}
+          {load.packKey==="drum" && !result.pair && <div className="container-note" role="note">Amentum fig. 1 · Ø610 × H877 mm. Bredden over låsen er 630 mm. Beregningen bruker Ø610 mm. {studySpacing<.02?"Valgt avstand er under 20 mm. Låsen kan komme i konflikt med nabotønnen.":"Kontroller låsens retning og klaring mot veggen."}</div>}
           {load.packKey==="kokille" && <div className="container-note">Amentum fig. 4 · Betongkokille vist uten lokk som i snittet. Hulrom 1 000 × 600 × 700 mm. Utsparing under bunnen 100 mm.</div>}
           {studyContainerKey==="hardtop10hhbk2" && <DoorStudy values={truck} set={setTruck} result={result}/> }
           <div className="study-axis"><span>Innvendig L {container.usableLength.toFixed(3)} m</span><span>B {container.usableWidth.toFixed(3)} m</span><span>H {container.usableHeight.toFixed(3)} m</span></div>
@@ -1457,7 +1463,7 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
       </section>
 
       <div className="study-results">
-        <article><span>Innvendig kapasitet{result.pallet?" med pall":""}</span><strong>{result.count} stk</strong><small>{result.rows} rader × {result.cols} kolonner</small></article>
+        <article><span>Innvendig kapasitet{result.pallet?" med pall":""}</span><strong>{result.count*(result.pair?2:1)} {result.pair?"tønner":"stk"}</strong><small>{result.pair?result.count+" paller · ":""}{result.rows} rader × {result.cols} kolonner</small></article>
         <article><span>Valgt orientering</span><strong>{result.selectedOrientation === "rotated" ? "90° rotert" : "Standard"}</strong><small>{studyOrientation === "auto" ? "valgt automatisk" : "valgt manuelt"}</small></article>
         <article><span>Gulvareal</span><strong>{(result.count * result.itemLength * result.itemWidth).toFixed(2)} m²</strong><small>{result.floorAreaUtilization.toFixed(1)} % utnyttelse</small></article>
         <article><span>Volumutnyttelse</span><strong>{result.volumeUtilization.toFixed(1)} %</strong><small>av innvendig volum</small></article>

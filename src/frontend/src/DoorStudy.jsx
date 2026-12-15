@@ -13,12 +13,14 @@ export default function DoorStudy({values,set,result}){
   return <section className="door-study" aria-label="Pall og truck">
     <header><h3>Frontåpning · pall og truck</h3><strong data-warn={!d?.fits||d?.overhang} role="status">{!d?"Ufullstendige mål":!d.fits?"For liten klaring":d.overhang?"Sjekk overheng":d.freeSide===0||d.freeTop===0?"På grensen":"Innenfor valgte mål"}</strong></header>
     <p>Én sentrert lastenhet sett forfra. Åpning 2 338 × 1 042 mm. Alle inndata er i mm.</p>
-    <p><b>Innvendig: {result.count} kolli · Rett gjennom fronten: {d?result.frontCount:"ukjent"} · Ovenfra: {result.topAccess.compatible?result.count:0}</b></p>
+    <p><b>Innvendig: {result.count*(result.pair?2:1)} {result.pair?"tønner":"kolli"} · Rett gjennom fronten: {d?result.frontCount*(result.pair?2:1):"ukjent"} · Ovenfra: {result.topAccess.compatible?result.count*(result.pair?2:1):0}</b></p>
     <div className="door-options">
       <label><input type="checkbox" checked={pallet} onChange={e=>update("pallet",e.target.checked)}/> Europall · 144 mm høy</label>
       {pallet&&<label><input type="checkbox" checked={wide} onChange={e=>update("wide",e.target.checked)}/> Langside mot døren</label>}
+      {pallet&&result.canPair&&<><label><input type="radio" name="drumsPerPallet" checked={!values.pair} onChange={()=>update("pair",false)}/> Én tønne per pall</label><label><input type="radio" name="drumsPerPallet" checked={!!values.pair} onChange={()=>update("pair",true)}/> To tønner per pall</label></>}
       <button type="button" onClick={()=>set({pallet:false,wide:false,lift:0,side:0,above:0})}>Nullstill</button>
     </div>
+    {result.pair&&<div role="alert" style={{color:"#a00012",background:"#fff1f1",padding:"12px",fontWeight:700}}>{mm(result.overhangMM)} overheng i hver ende av pallen · {mm(2*result.overhangMM)} totalt. Fast avstand mellom tønnene på pallen er 60 mm. Låsene vender mot langsiden. Understøttelse, bæreevne og lastsikring må vurderes.</div>}
     <div className="door-fields">{field("lift","Løft over terskel")}{field("side","Margin per side")}{field("above","Margin over last")}</div>
     {d?<><div className="door-summary">
       <svg viewBox={[-1560,Math.min(-400,940-d.totalH),3120,1350-Math.min(-400,940-d.totalH)].join(" ")} role="img" aria-label="Frontsnitt med last, eventuell pall og valgte marginer">
@@ -31,8 +33,8 @@ export default function DoorStudy({values,set,result}){
       <div><b>Klaring per side</b><span>{mm(d.gap)} før margin</span><strong data-warn={d.freeSide<0}>{remainder(d.freeSide)}</strong>
       <b>Klaring over last</b><span>{mm(d.height)} − {mm(d.ch)}{pallet?" − 144 mm":""} − {mm(+lift)} = {mm(d.head)}</span><strong data-warn={d.freeTop<0}>{remainder(d.freeTop)}</strong></div>
     </div>
-    {d.overhang&&<p data-warn="true">Lasten stikker utenfor pallen. Understøttelse og bæreevne er ikke vurdert.</p>}
+    {d.overhang&&!result.pair&&<p data-warn="true">Lasten stikker utenfor pallen. Understøttelse og bæreevne er ikke vurdert.</p>}
     <p>Gul stipling viser valgt margin. Null betyr ingen reserve. Avklar løft og marginer med truckleverandøren. Mast, gafler, tilt, vekt og toleranser er ikke kontrollert.</p></>:<p>Fyll inn alle tre verdier fra 0 til 1 000 mm.</p>}
-    <p>Én pall per kolli når pall er valgt. Fronten viser rette baner uten sideforskyvning. PDF og lagerplan gjelder uten pall og truckmarginer. <a href="https://www.epal-pallets.org/eu-en/load-carriers/epal-euro-pallet" target="_blank" rel="noreferrer">EPAL 1 · 1 200 × 800 × 144 mm</a></p>
+    <p>{result.pair?"To tønner per pall.":"Én pall per kolli når pall er valgt."} Fronten viser rette baner uten sideforskyvning. PDF og lagerplan gjelder uten pall og truckmarginer. <a href="https://www.epal-pallets.org/eu-en/load-carriers/epal-euro-pallet" target="_blank" rel="noreferrer">EPAL 1 · 1 200 × 800 × 144 mm</a></p>
   </section>
 }
