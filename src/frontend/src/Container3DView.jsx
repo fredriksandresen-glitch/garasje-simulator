@@ -14,10 +14,10 @@ export default function Container3DView({ container, load, result, spacing, mode
       <ambientLight intensity={0.8} />
       <hemisphereLight args={["#b9f5ed", "#15262c", 1.15]} />
       <directionalLight position={[4, 7, 5]} intensity={2.2} castShadow />
-      {mode === "inside" ? <ContainerMesh container={container} /> : <AlgecoShell container={container} mode={mode} doorsOpen={doorsOpen} />}
+      {mode === "inside" && !container.bk2 ? <ContainerMesh container={container} /> : <AlgecoShell container={container} mode={mode} doorsOpen={doorsOpen} />}
       {demo ? <EntryDemo key={[run,result.itemLength,result.itemWidth,load.size.height,result.compatible,spacing,result.rows,result.cols].join("-")} demo={demo} load={load} result={result} container={container} spacing={spacing} onPlaced={onPlaced}/> : <CargoGrid load={load} result={result} spacing={spacing} />}
       {mode === "inside" && result.compatible && <ClearanceGuides container={container} result={result} />}
-      {mode === "inside" && result.compatible && <OpeningComparison container={container} result={result} />}
+      {mode === "inside" && result.compatible && !container.bk2 && <OpeningComparison container={container} result={result} />}
       <OrbitControls makeDefault target={demo==="front"?[0,.55,1.45]:demo==="top"?[0,1.35,0]:[0, container.usableHeight * 0.34, 0]} enableDamping dampingFactor={0.08} minDistance={maxDim * 0.7} maxDistance={maxDim * 4.5} maxPolarAngle={Math.PI * 0.49} />
     </Canvas>
   );
@@ -28,6 +28,19 @@ function ClearanceGuides({ container, result }) {
   const widthEnd = container.usableWidth / 2;
   const lengthStart = result.usedLength / 2;
   const lengthEnd = container.usableLength / 2;
+  if(container.bk2){
+    const y=result.usedHeight,x=widthStart,z=lengthStart
+    const points=[[x,y,z],[-x,y,z],[-x,y,-z],[x,y,-z],[x,y,z]]
+    return <group>
+      <Line points={points} dashed dashSize={.04} gapSize={.035} color="#a7c5d5" lineWidth={1.2}/>
+      {[[[x,y,0],[widthEnd,y,0]],[[0,y,z],[0,y,lengthEnd]],[[x,y,z],[x,container.usableHeight,z]]].map(([a,b],i)=>{
+        const gap=Math.hypot(...a.map((v,j)=>v-b[j]))
+        const color=gap<.05?"#ffbf55":"#70f0d5"
+        return <group key={i}>{gap>1e-7&&<Line points={[a,b]} color={color} lineWidth={3}/>}
+          {[a,b].map((p,j)=><mesh key={j} position={p}><sphereGeometry args={[.018,12,8]}/><meshBasicMaterial color={color}/></mesh>)}</group>
+      })}
+    </group>
+  }
   const guideY = Math.min(container.usableHeight - 0.04, result.usedHeight + 0.12);
 
   return (
@@ -79,7 +92,7 @@ function RectangleLine({ width, height, position, rotation = [0, 0, 0], color })
 }
 
 function MeasureLine({ start, end }) {
-  return <Line points={[start, end]} color="#e8f0a2" lineWidth={1.5} />;
+  return <Line points={[start, end]} color="#7fffe3" lineWidth={3} />;
 }
 
 function ContainerMesh({ container }) {

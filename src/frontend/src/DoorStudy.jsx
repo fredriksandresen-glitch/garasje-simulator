@@ -11,8 +11,8 @@ export default function DoorStudy({values,set,result}){
   const {pallet,wide,lift,side,above}=values;
   const field=(key,label)=><label>{label}<input type="number" min="0" max="1000" step="1" value={values[key]} onChange={e=>update(key,e.target.value)}/></label>;
   return <section className="door-study" aria-label="Pall og truck">
-    <header><h3>Frontåpning · pall og truck</h3><strong data-warn={!d?.fits||d?.overhang} role="status">{!d?"Ufullstendige mål":!d.fits?"For liten klaring":d.overhang?"Sjekk overheng":d.freeSide===0||d.freeTop===0?"På grensen":"Innenfor valgte mål"}</strong></header>
-    <p>Én sentrert lastenhet sett forfra. Åpning 2 338 × 1 042 mm. Alle inndata er i mm.</p>
+    <header><h3>Frontåpning · pall og truck</h3><strong data-warn={!d?.fits||d?.overhang||d.freeSide<2.5||d.freeTop<5} role="status">{!d?"Ufullstendige mål":!d.fits?"For liten klaring":d.freeTop<5||d.freeSide<2.5?"For trang ved minste dørmål":d.overhang?"Sjekk overheng":d.freeSide===0||d.freeTop===0?"På grensen":"Innenfor valgte mål"}</strong></header>
+    <p>Én sentrert lastenhet sett forfra. Nominell åpning 2 338 × 1 042 mm. Algeco 10HH GA, snitt A–A og C–C. Alle inndata er i mm.</p>
     <p><b>Innvendig: {result.count*(result.pair?2:1)} {result.pair?"tønner":"kolli"} · Rett gjennom fronten: {d?result.frontCount*(result.pair?2:1):"ukjent"} · Ovenfra: {result.topAccess.compatible?result.count*(result.pair?2:1):0}</b></p>
     <div className="door-options">
       <label><input type="checkbox" checked={pallet} onChange={e=>update("pallet",e.target.checked)}/> Europall · 144 mm høy</label>
@@ -34,6 +34,7 @@ export default function DoorStudy({values,set,result}){
       <b>Klaring over last</b><span>{mm(d.height)} − {mm(d.ch)}{pallet?" − 144 mm":""} − {mm(+lift)} = {mm(d.head)}</span><strong data-warn={d.freeTop<0}>{remainder(d.freeTop)}</strong></div>
     </div>
     {d.overhang&&!result.pair&&<p data-warn="true">Lasten stikker utenfor pallen. Understøttelse og bæreevne er ikke vurdert.</p>}
+    <p data-warn={d.freeSide<2.5||d.freeTop<5}><b>{d.freeTop<5||d.freeSide<2.5?"Underskudd · ":d.freeTop===5||d.freeSide===2.5?"Ingen reserve · ":""}Minste dørmål på tegningen · 2 333 × 1 037 mm</b><br/>Etter valgte marginer · per side {remainder(d.freeSide-2.5)} · over last {remainder(d.freeTop-5)}. Antall og animasjon bruker nominell åpning.</p>
     <p>Gul stipling viser valgt margin. Null betyr ingen reserve. Avklar løft og marginer med truckleverandøren. Mast, gafler, tilt, vekt og toleranser er ikke kontrollert.</p></>:<p>Fyll inn alle tre verdier fra 0 til 1 000 mm.</p>}
     <p>{result.pair?"To tønner per pall.":"Én pall per kolli når pall er valgt."} Fronten viser rette baner uten sideforskyvning. PDF og lagerplan gjelder uten pall og truckmarginer. <a href="https://www.epal-pallets.org/eu-en/load-carriers/epal-euro-pallet" target="_blank" rel="noreferrer">EPAL 1 · 1 200 × 800 × 144 mm</a></p>
   </section>

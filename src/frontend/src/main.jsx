@@ -160,7 +160,7 @@ const containerTypes = {
     topOpeningLength: 2.713,
     doorOpeningWidth: 2.338,
     doorOpeningHeight: 1.042,
-    doorOpeningTolerance: 0.0005,
+    doorOpeningTolerance: 0.005,
     hardTop: true,
     bk2: true,
     halfHeight: true,
@@ -1400,8 +1400,8 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
           <div className="study-dimensions">
             <span>Utvendig container</span><strong>L {container.length.toFixed(3)} × B {container.width.toFixed(3)} × H {container.height.toFixed(3)} m</strong>
             <span>Innvendig container</span><strong>L {container.usableLength.toFixed(3)} × B {container.usableWidth.toFixed(3)} × H {container.usableHeight.toFixed(3)} m</strong>
-            {(container.topOpeningLength || container.topOpeningWidth) && <><span>Top opening</span><strong>{container.topOpeningLength ? `L ${container.topOpeningLength.toFixed(3)} × ` : ""}B {container.topOpeningWidth.toFixed(3)} m</strong></>}
-            {(container.doorOpeningWidth || container.doorOpeningHeight) && <><span>Døråpning</span><strong>B {container.doorOpeningWidth.toFixed(3)} × H {container.doorOpeningHeight.toFixed(3)} m{Number.isFinite(container.doorOpeningTolerance) ? ` (±${(container.doorOpeningTolerance * 1000).toFixed(1)} mm)` : ""}</strong></>}
+            {(container.topOpeningLength || container.topOpeningWidth) && <><span>Toppåpning</span><strong>{container.topOpeningLength ? `L ${container.topOpeningLength.toFixed(3)} × ` : ""}B {container.topOpeningWidth.toFixed(3)} m</strong></>}
+            {(container.doorOpeningWidth || container.doorOpeningHeight) && <><span>Døråpning</span><strong>B {container.doorOpeningWidth.toFixed(3)} × H {container.doorOpeningHeight.toFixed(3)} m{Number.isFinite(container.doorOpeningTolerance) ? ` (+0/−5 mm i begge retninger)` : ""}</strong></>}
             {(container.tare || container.payload || container.maxGross) && <><span>Vektdata</span><strong>{container.tare ? `Tare ca. ${formatNumber(container.tare)} kg` : ""}{container.payload ? ` · Payload ca. ${formatNumber(container.payload)} kg` : ""}{container.maxGross ? ` · Max gross ca. ${formatNumber(container.maxGross)} kg` : ""}</strong></>}
             {container.topOpeningWidth && <><span>Hard-top geometri</span><strong>{container.hardTop ? "Toppinnbygginger er vist i 3D med toppramme, lip, nedheng og skrå støtte." : "Innvendig mål gjelder gulv-/pakkemål. Topprammer i taksone er vist i 3D."}</strong></>}
             {container.notes && <><span>Merknad</span><strong>{container.notes}</strong></>}
@@ -1430,6 +1430,11 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
             <small>10HH GA · Utvendig 2 991 × 2 438 × 1 450 mm · Beslag og farge er illustrative.</small>
           </div>}
           <Container3DView demo={studyContainerKey==="hardtop10hhbk2"?demo:null} run={sequenceId} onPlaced={count=>setProgress({id:sequenceId,count})} doorsOpen={doorsOpen} mode={studyContainerKey === "hardtop10hhbk2" ? shellMode : "inside"} container={container} load={load} result={result} spacing={studySpacing} />
+          {bk&&!demo&&shellMode==="inside"&&result.compatible&&<section className="bk-measures">
+            <header>Snittvisning · nominell klaring ved sentrert last</header>
+            {[["Per side",result.widthClearancePerSide],["Per ende",result.lengthClearancePerSide],["Over last",result.heightClearanceTop]].map(([label,v])=><div key={label} style={v<.05?{borderTopColor:"#ffbf55",color:"#ffcf80"}:undefined}>{label}<b>{formatSceneMillimeters(v)}</b>{v<.05&&<small>Under 50 mm</small>}</div>)}
+            <header>Stiplet linje viser lastens yttergrense. Gult markerer under 50 mm, en visningsgrense. Tak, dører og høyre vegg er skjult. Lokale beslag og hjørner kan redusere klaringen.</header>
+          </section>}
           {load.packKey==="drum" && !result.pair && <div className="container-note" role="note">Amentum fig. 1 · Ø610 × H877 mm. Bredden over låsen er 630 mm. Beregningen bruker Ø610 mm. {studySpacing<.02?"Valgt avstand er under 20 mm. Låsen kan komme i konflikt med nabotønnen.":"Kontroller låsens retning og klaring mot veggen."}</div>}
           {load.packKey==="kokille" && <div className="container-note">Amentum fig. 4 · Betongkokille vist uten lokk som i snittet. Hulrom 1 000 × 600 × 700 mm. Utsparing under bunnen 100 mm.</div>}
           {studyContainerKey==="hardtop10hhbk2" && <DoorStudy values={truck} set={setTruck} result={result}/> }
@@ -1759,7 +1764,7 @@ function Container3DView({ container, load, result, spacing, mode = "inside", do
           <Container3DScene onPlaced={onPlaced} demo={demo} run={run} doorsOpen={demo?demo==="front":doorsOpen} mode={demo||mode} container={container} load={load} result={result} spacing={spacing} />
         </Suspense>
       </ThreeErrorBoundary>
-      {!demo && mode === "inside" && result.compatible && <ClearanceOverlay result={result} container={container} />}
+      {!container.bk2 && !demo && mode === "inside" && result.compatible && <ClearanceOverlay result={result} container={container} />}
       <div className="study-view-hint">Dra for å rotere · rull for å zoome · høyreklikk for å panorere</div>
       {!demo && mode === "inside" && !result.compatible && <div className="study-no-fit"><AlertTriangle size={26} /><strong>Passer ikke</strong><span>{result.reason}</span></div>}
     </div>

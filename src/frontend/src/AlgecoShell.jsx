@@ -56,6 +56,7 @@ function Door({side,open}){
   </group>;
 }
 export default function AlgecoShell({container:c,mode,doorsOpen}){
+  const cut=mode==="inside";
   const w=c.width,l=c.length,b=-.162,t=b+c.height;
   const rail=(w-c.topOpeningWidth)/2,end=(l-c.topOpeningLength)/2;
   return <group>
@@ -63,17 +64,17 @@ export default function AlgecoShell({container:c,mode,doorsOpen}){
     <Part at={[0,.53,-l/2+.061]} size={[2.32,1.075,.032]}/>
     {Array.from({length:8},(_,i)=><Part key={i} at={[(i-3.5)*.25,.53,-l/2+.025]} size={[.122,1.075,.044]}/>)}
     {sides.map(k=><group key={k}>
-      <Part at={[k*1.181,.53,0]} size={[.012,1.08,2.69]}/>
+      {(!cut||k<0)&&<> <Part at={[k*1.181,.53,0]} size={[.012,1.08,2.69]}/>
       {Array.from({length:12},(_,i)=><Part key={i} at={[k*1.199,.53,(i-5.5)*.215]} size={[.031,1.08,.107]}/>)}
-      <Part at={[k*(w-rail)/2,t-.105,0]} size={[rail,.177,l-.34]} paint={trim}/>
-      <Part at={[0,t-.125,k*(l-end)/2]} size={[w-.21,.237,end]} paint={trim}/>
+      </>}<Part at={[k*(w-rail)/2,t-.105,0]} size={[rail,.177,l-.34]} paint={trim}/>
+      <Part at={[0,(t+c.doorOpeningHeight)/2,k*(l-end)/2]} size={[w-.21,t-c.doorOpeningHeight,end]} paint={trim}/>
       <Part at={[0,b+.078,k*(l/2-.065)]} size={[w-.2,.156,.13]} paint={trim}/>
       <Part at={[k*1.158,b+.077,0]} size={[.114,.154,.595]} paint={trim}/>
       {sides.map(j=><group key={j}>
         <Part at={[k*1.158,b+.077,j*(.6025+l/2)/2]} size={[.114,.154,l/2-.6025]} paint={trim}/>
         <Part at={[k*1.191,b+.137,j*.45]} size={[.05,.034,.305]} paint={zinc}/>
         <Part at={[k*1.191,b+.009,j*.45]} size={[.05,.018,.305]} paint={trim}/>
-        <Part at={[k*1.189,.55,j*1.386]} size={[.059,1.18,.17]} paint={trim}/>
+        <Part at={[k*(w+c.doorOpeningWidth)/4,.55,j*1.386]} size={[(w-c.doorOpeningWidth)/2,1.18,.17]} paint={trim}/>
         <Part at={[k*1.207,1.052,j*.8405]} size={[.019,.296,.074]} paint={zinc}/>
         <Part at={[k*1.215,1.035,j*.8405]} size={[.008,.149,.046]} paint={black}/>
         {[b+.059,t-.059].map(y=><group key={y} position={[k*(w/2-.081),y,j*(l/2-.089)]}>
@@ -82,9 +83,9 @@ export default function AlgecoShell({container:c,mode,doorsOpen}){
           <mesh position={[0,0,j*.089]} scale={[.033,.039,.002]}><sphereGeometry args={[1,16,10]}/><meshBasicMaterial color={black}/></mesh>
         </group>)}
       </group>)}
-      <Door side={k} open={doorsOpen}/>
+      {!cut&&<Door side={k} open={doorsOpen}/>}
     </group>)}
-    {mode!=="top" && <Roof raised={mode==="raised"}/>}
-    <gridHelper args={[5,20,"#426070","#243943"]} position={[0,b-.006,0]}/>
+    {!cut&&mode!=="top" && <Roof raised={mode==="raised"}/>}
+    
   </group>;
 }
