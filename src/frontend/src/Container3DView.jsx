@@ -3,7 +3,7 @@ import React from "react";
 import { Canvas } from "@react-three/fiber";
 import { Edges, Line, OrbitControls } from "@react-three/drei";
 
-export default function Container3DView({ container, load, result, spacing, mode = "inside" }) {
+export default function Container3DView({ container, load, result, spacing, mode = "inside", doorsOpen = false }) {
   const maxDim = Math.max(container.usableLength, container.usableWidth, container.usableHeight);
   const cameraPosition = mode !== "inside" ? [3.7, 2.75, 4.25] : [container.usableWidth * 1.65, Math.max(container.usableHeight * 2.1, maxDim * 0.72), container.usableLength * 1.35];
   const sceneKey = `${container.usableLength}-${container.usableHeight}-${load.packKey}-${result.selectedOrientation}`;
@@ -13,7 +13,7 @@ export default function Container3DView({ container, load, result, spacing, mode
       <ambientLight intensity={0.8} />
       <hemisphereLight args={["#b9f5ed", "#15262c", 1.15]} />
       <directionalLight position={[4, 7, 5]} intensity={2.2} castShadow />
-      {mode === "inside" ? <ContainerMesh container={container} /> : <AlgecoShell container={container} mode={mode} />}
+      {mode === "inside" ? <ContainerMesh container={container} /> : <AlgecoShell container={container} mode={mode} doorsOpen={doorsOpen} />}
       <CargoGrid load={load} result={result} spacing={spacing} />
       {mode === "inside" && result.compatible && <ClearanceGuides container={container} result={result} />}
       {mode === "inside" && result.compatible && <OpeningComparison container={container} result={result} />}

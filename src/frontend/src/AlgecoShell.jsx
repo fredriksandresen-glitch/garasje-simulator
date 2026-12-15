@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import { ExtrudeGeometry, Shape, TubeGeometry, CatmullRomCurve3, Vector3 } from "three";
 
 // GA 10HH, dimensions in metres. Origin: centre of the interior floor.
@@ -29,8 +30,19 @@ function Roof({raised}){
     </group>))}
   </group>;
 }
-function Door({side}){
-  return <group position={[side*.584,.521,1.426]}>
+function Door({side,open}){
+  const hinge=useRef(null);
+  const progress=useRef(0);
+  // Visual swing only. Keep the leaf and all fittings in one local frame.
+  useFrame((_,dt)=>{
+    const target=open?1:0;
+    if(progress.current===target || !hinge.current)return;
+    const step=window.matchMedia("(prefers-reduced-motion: reduce)").matches?1:Math.min(dt,.06)/.85;
+    const t=progress.current=open?Math.min(1,progress.current+step):Math.max(0,progress.current-step);
+    hinge.current.rotation.y=side*(160*Math.PI/180)*t*t*(3-2*t);
+  });
+  return <group ref={hinge} position={[side*1.181,.521,1.505]}>
+    <group position={[-side*.597,0,-.079]}>
     <Part at={[0,0,0]} size={[1.16,1.034,.022]} paint={trim}/>
     {[-2,-1,0,1,2].map(i=><Part key={i} at={[0,i*.196,.021]} size={[1.096,.148,.036]}/>)}
     {[-.425,.425].map(y=><Part key={y} at={[side*.521,y,.047]} size={[.155,.064,.037]} paint={zinc}/>)}
@@ -40,9 +52,10 @@ function Door({side}){
       <Rod at={[side*.085,-.026,.016]} h={.21} angle={Math.PI/2} r={.012}/>
       <Part at={[side*.17,-.026,.016]} size={[.052,.088,.036]} paint={trim}/>
     </group>)}
+    </group>
   </group>;
 }
-export default function AlgecoShell({container:c,mode}){
+export default function AlgecoShell({container:c,mode,doorsOpen}){
   const w=c.width,l=c.length,b=-.162,t=b+c.height;
   const rail=(w-c.topOpeningWidth)/2,end=(l-c.topOpeningLength)/2;
   return <group>
@@ -69,7 +82,7 @@ export default function AlgecoShell({container:c,mode}){
           <mesh position={[0,0,j*.089]} scale={[.033,.039,.002]}><sphereGeometry args={[1,16,10]}/><meshBasicMaterial color={black}/></mesh>
         </group>)}
       </group>)}
-      <Door side={k}/>
+      <Door side={k} open={doorsOpen}/>
     </group>)}
     <Roof raised={mode==="raised"}/>
     <gridHelper args={[5,20,"#426070","#243943"]} position={[0,b-.006,0]}/>

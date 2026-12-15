@@ -1234,6 +1234,7 @@ async function waitForReportCanvases(elements, timeoutMs = 5000) {
 }
 
 function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }) {
+  const [doorsOpen, setDoorsOpen] = useState(false);
   const [shellMode, setShellMode] = useState("closed");
   const [studyContainerKey, setStudyContainerKey] = usePersistentState("studyContainer", "iso10");
   const [customStudyContainer, setCustomStudyContainer] = usePersistentState("customStudyContainer", customStudyContainerDefaults);
@@ -1360,10 +1361,15 @@ function ContainerStudy({ selectedContainerKeys, onToggleContainer, onContinue }
             <div role="group" aria-label="Visning av 10-fots HH BK2">
               {[["closed","Utvendig"],["raised","Løftet tak"],["inside","Last og klaringer"]].map(([key,label]) =>
                 <button key={key} type="button" aria-pressed={shellMode===key} onClick={()=>setShellMode(key)}>{label}</button>)}
+              <button type="button" aria-pressed={shellMode!=="inside" && doorsOpen}
+                onClick={()=>{
+                  if(shellMode==="inside"){setShellMode("closed");setDoorsOpen(true);}
+                  else setDoorsOpen(open=>!open);
+                }}>{shellMode!=="inside" && doorsOpen?"Lukk frontdører":"Åpne frontdører"}</button>
             </div>
             <small>10HH GA · Utvendig 2 991 × 2 438 × 1 450 mm · Beslag og farge er illustrative.</small>
           </div>}
-          <Container3DView mode={studyContainerKey === "hardtop10hhbk2" ? shellMode : "inside"} container={container} load={load} result={result} spacing={studySpacing} />
+          <Container3DView doorsOpen={doorsOpen} mode={studyContainerKey === "hardtop10hhbk2" ? shellMode : "inside"} container={container} load={load} result={result} spacing={studySpacing} />
           <div className="study-axis"><span>Innvendig L {container.usableLength.toFixed(3)} m</span><span>B {container.usableWidth.toFixed(3)} m</span><span>H {container.usableHeight.toFixed(3)} m</span></div>
           <div className="study-load-axis"><strong>{load.label}</strong><span>L {load.size.length.toFixed(3)} × B {load.size.width.toFixed(3)} × H {load.size.height.toFixed(3)} m</span><small>{result.selectedOrientation === "rotated" ? "90° rotert i containeren" : "Standardretning i containeren"}</small></div>
         </div>
@@ -1680,14 +1686,14 @@ function ReportSetting({ label, value, min, step, suffix, onChange }) {
   return <label><span>{label}</span><div><input type="number" min={min} step={step} value={value} onChange={(event) => onChange(event.target.value)} /><small>{suffix}</small></div></label>;
 }
 
-function Container3DView({ container, load, result, spacing, mode = "inside" }) {
+function Container3DView({ container, load, result, spacing, mode = "inside", doorsOpen = false }) {
   const resetKey = `${container.usableLength}-${container.usableHeight}-${load.size.length}-${load.size.width}-${load.size.height}-${result.selectedOrientation}`;
 
   return (
     <div className={`study-webgl ${result.compatible ? "" : "incompatible"}`}>
       <ThreeErrorBoundary resetKey={resetKey}>
         <Suspense fallback={<div className="study-webgl-fallback">Laster 3D-visning …</div>}>
-          <Container3DScene mode={mode} container={container} load={load} result={result} spacing={spacing} />
+          <Container3DScene doorsOpen={doorsOpen} mode={mode} container={container} load={load} result={result} spacing={spacing} />
         </Suspense>
       </ThreeErrorBoundary>
       {mode === "inside" && result.compatible && <ClearanceOverlay result={result} container={container} />}
