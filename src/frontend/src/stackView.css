@@ -1,0 +1,12 @@
+.stack-blueprint{display:grid;grid-template-columns:1fr;gap:16px;align-items:center;background:#f3f6f3;color:#20372f;border-radius:15px;padding:16px;container-type:inline-size;font-variant-numeric:tabular-nums}
+.stack-blueprint svg{display:block;width:100%;max-height:590px}
+.stack-blueprint text{fill:#314940;font-size:14px;font-weight:550}
+.stack-focus{display:grid;gap:12px;background:#ffffff;padding:16px;border-radius:12px;font-size:14px}
+.stack-focus span{color:#40574d;line-height:1.5}
+.stack-focus button{border:1px solid #b8cabf;background:#f6f9f6;border-radius:7px;color:#28483b;padding:7px 10px;margin:2px;cursor:pointer}
+.stack-focus button[aria-pressed=true]{background:#215948;color:#ffffff}
+.stack-focus{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));align-items:center;gap:8px 16px}.stack-focus>div{grid-column:1/-1;grid-row:1}
+.stack-analysis .stack-analysis-status.pending,.stack-metrics article.pending{background:#fff3d7;color:#734906;border-color:#eacc87}
+.stack-side-card .stack-caption{font-size:13px;color:#475f68;line-height:1.55;margin:12px 0 0}
+@media(max-width:800px),(min-width:1101px) and (max-width:1250px){.stack-blueprint{grid-template-columns:1fr;padding:8px}}
+.stack-blueprint .drag-tip{text-align:center;font-size:14px;font-weight:600;color:#245847}.stack-blueprint svg{touch-action:pan-y}.stack-blueprint svg g[style*="cursor"]{touch-action:none}

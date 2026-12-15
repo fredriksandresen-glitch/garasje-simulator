@@ -1,3 +1,6 @@
+import {reorderLevels} from './stackDrag.mjs';
+import {stackStatus} from './stackStatus.mjs';
+import StackView from './StackView.jsx';
 import {checkDoor} from './checkDoor.js';
 import DoorStudy from './DoorStudy.jsx';
 import TransportIndex from './TransportIndex.jsx';
@@ -1528,6 +1531,7 @@ function StackingAnalysis() {
     const unitWeight = load ? effectiveLoadWeights[level.loadKey] || load.defaultWeight : 0;
     const payloadWeight = load ? quantity * unitWeight : 0;
     const grossWeight = Math.max(0, specs.tare) + payloadWeight;
+    const blocked=quantity>0 && !!capacity?.packing.accessBlocked;
     const geometricPass = !load || quantity <= capacity.geometricCount;
     const payloadPass = specs.payload <= 0 || payloadWeight <= specs.payload;
     const grossPass = specs.maxGross <= 0 || grossWeight <= specs.maxGross;
@@ -1543,11 +1547,11 @@ function StackingAnalysis() {
       geometricPass,
       payloadPass,
       grossPass,
-      ownPass: geometricPass && payloadPass && grossPass
+      blocked, ownPass: !blocked && geometricPass && payloadPass && grossPass
     };
   });
   const stackWeight = levelDetails.reduce((sum, level) => sum + level.grossWeight, 0);
-  const geometricHeightLimit = Math.max(0, Math.floor((Math.max(0, roofHeight - topClearance)) / container.height));
+  const geometricHeightLimit = Math.max(0, Math.floor((Math.max(0, roofHeight - topClearance)+1e-9) / container.height));
   const certifiedHeightLimit = specs.certifiedMax > 0 ? Math.floor(specs.certifiedMax) : Infinity;
   const allowedHeightLevels = Math.min(geometricHeightLimit, certifiedHeightLimit);
   const stackHeight = levelDetails.length * container.height;
@@ -1569,14 +1573,14 @@ function StackingAnalysis() {
   const normalizedReferenceQuantity = Math.max(0, Math.round(Number(referenceQuantity) || 0));
   const referencePayload = normalizedReferenceQuantity * (effectiveLoadWeights[referenceLoadKey] || referenceLoad.defaultWeight);
   const referenceGross = Math.max(0, specs.tare) + referencePayload;
-  const referenceOwnPass = normalizedReferenceQuantity <= referenceCapacity.geometricCount
+  const referenceOwnPass = !(normalizedReferenceQuantity>0 && referenceCapacity.packing.accessBlocked) && normalizedReferenceQuantity <= referenceCapacity.geometricCount
     && (specs.payload <= 0 || referencePayload <= specs.payload)
     && (specs.maxGross <= 0 || referenceGross <= specs.maxGross);
   const referenceTestLimit = specs.stackingTestLoad > 0 && referenceGross > 0
     ? 1 + Math.floor(specs.stackingTestLoad / referenceGross)
     : Infinity;
   const referenceMaxLevels = referenceOwnPass
-    ? Math.max(0, Math.min(geometricHeightLimit, certifiedHeightLimit, referenceTestLimit))
+    ? Math.max(0, Math.min(12, geometricHeightLimit, certifiedHeightLimit, referenceTestLimit))
     : 0;
 
   const updateSpec = (key, value) => setSpecs((current) => ({ ...current, [key]: Math.max(0, Number(value) || 0) }));
@@ -1600,25 +1604,19 @@ function StackingAnalysis() {
     const next = (Array.isArray(current) ? current : stackAnalysisInitialLevels).filter((_, itemIndex) => itemIndex !== index);
     return next.length > 0 ? next : [{ loadKey: "empty", quantity: 0 }];
   });
-  const moveLevel = (index, direction) => setLevels((current) => {
-    const next = [...(Array.isArray(current) ? current : stackAnalysisInitialLevels)];
-    const target = index + direction;
-    if (target < 0 || target >= next.length) return next;
-    [next[index], next[target]] = [next[target], next[index]];
-    return next;
-  });
+  const moveLevel = (index, direction) => setLevels(current=>reorderLevels(Array.isArray(current)&&current.length?current:stackAnalysisInitialLevels,index,index+direction));
   const fillReferenceStack = () => {
     if (referenceMaxLevels <= 0) return;
     setLevels(Array.from({ length: Math.min(12, referenceMaxLevels) }, () => ({ loadKey: referenceLoadKey, quantity: normalizedReferenceQuantity })));
   };
 
-  const heightTicks = Array.from({ length: Math.floor(roofHeight) + 1 }, (_, index) => index);
-
+  const status=stackStatus(analysisPass,specs,container);
+  const incomplete=stackStatus(true,specs,container)==="pending";
   return (
     <section className="stack-analysis">
       <div className="stack-analysis-heading">
         <div><p className="eyebrow">Sideoppriss og lastscreening</p><h2>Stableanalyse</h2><p>Bygg en blandet stabel nivå for nivå og kontroller høyde, containervekt og last over hvert bærenivå.</p></div>
-        <div className={`stack-analysis-status ${analysisPass ? "pass" : "fail"}`}><Layers size={19} />{analysisPass ? "Stabelen passer i screeningen" : "Én eller flere grenser overskrides"}</div>
+        <div className={`stack-analysis-status ${status}`}><Layers size={19} />{analysisPass ? incomplete?"Bæreevne uavklart":"Innenfor angitte grenser" : "Én eller flere grenser overskrides"}</div>
       </div>
 
       <div className="stack-analysis-layout">
@@ -1629,12 +1627,12 @@ function StackingAnalysis() {
           <label className="field"><div className="field-label"><span>Avstand mellom kolli</span><strong>{packageSpacing.toFixed(2)} m</strong></div><input type="range" min="0" max="0.5" step="0.01" value={packageSpacing} onChange={(event) => setPackageSpacing(Number(event.target.value))} /></label>
 
           <div className="stack-specification">
-            <div><span>Analyseverdier</span><small>Hentet fra valgt container og kan overstyres for scenarioanalyse.</small></div>
+            <div><span>Analyseverdier</span><small>Verdier kan overstyres. Prøvelast per stolpe dokumenterer ikke tillatt last over containeren.</small></div>
             <label><span>Tare</span><div><input type="number" min="0" step="10" value={specs.tare} onChange={(event) => updateSpec("tare", event.target.value)} /><small>kg</small></div></label>
             <label><span>Maks nyttelast</span><div><input type="number" min="0" step="10" value={specs.payload} onChange={(event) => updateSpec("payload", event.target.value)} /><small>kg</small></div></label>
             <label><span>Max gross</span><div><input type="number" min="0" step="10" value={specs.maxGross} onChange={(event) => updateSpec("maxGross", event.target.value)} /><small>kg</small></div></label>
-            <label><span>Stacking test load</span><div><input type="number" min="0" step="10" value={specs.stackingTestLoad} onChange={(event) => updateSpec("stackingTestLoad", event.target.value)} /><small>kg</small></div></label>
-            <label><span>Sertifisert maks nivåer</span><div><input type="number" min="0" max="12" step="1" value={specs.certifiedMax} onChange={(event) => updateSpec("certifiedMax", event.target.value)} /><small>stk</small></div></label>
+            <label><span>Antatt grense for last over</span><div><input type="number" min="0" step="10" value={specs.stackingTestLoad} onChange={(event) => updateSpec("stackingTestLoad", event.target.value)} /><small>kg</small></div></label>
+            <label><span>Nivågrense i scenario</span><div><input type="number" min="0" max="12" step="1" value={specs.certifiedMax} onChange={(event) => updateSpec("certifiedMax", event.target.value)} /><small>stk</small></div></label>
           </div>
 
           <div className="stack-load-weights">
@@ -1643,52 +1641,31 @@ function StackingAnalysis() {
           </div>
 
           <div className="stack-reference-builder">
-            <div><strong>Automatisk maksimum</strong><small>Fyll en ensartet referansestabel innenfor registrerte grenser.</small></div>
+            <div><strong>Referansestabel</strong><small>Fyll en ensartet referansestabel innenfor registrerte grenser.</small></div>
             <label><span>Lasttype</span><select value={referenceLoadKey} onChange={(event) => {
               const nextKey = event.target.value;
               setReferenceLoadKey(nextKey);
               setReferenceQuantity(loadCapacities[nextKey]?.maxCount || 0);
             }}>{Object.entries(loadTypes).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select></label>
             <label><span>Antall per container</span><input type="number" min="0" max={referenceCapacity.geometricCount} value={referenceQuantity} onChange={(event) => setReferenceQuantity(Math.max(0, Math.round(Number(event.target.value) || 0)))} /></label>
-            <div className="stack-reference-result"><span>Beregnet maksimum</span><strong>{referenceMaxLevels} nivåer</strong><small>Høyde {geometricHeightLimit} · testlast {Number.isFinite(referenceTestLimit) ? referenceTestLimit : "ikke oppgitt"} · sertifikat {Number.isFinite(certifiedHeightLimit) ? certifiedHeightLimit : "ikke oppgitt"}</small></div>
-            <button type="button" onClick={fillReferenceStack} disabled={referenceMaxLevels <= 0}>Fyll maksimal stabel</button>
+            <div className="stack-reference-result"><span>Scenario · inntil 12 nivåer</span><strong>{referenceMaxLevels} nivåer</strong><small>Høyde {geometricHeightLimit} · testlast {Number.isFinite(referenceTestLimit) ? referenceTestLimit : "ikke oppgitt"} · nivågrense {Number.isFinite(certifiedHeightLimit) ? certifiedHeightLimit : "ikke oppgitt"}</small></div>
+            <button type="button" onClick={fillReferenceStack} disabled={referenceMaxLevels <= 0}>Bruk referansestabel</button>
           </div>
         </aside>
 
         <div className="stack-analysis-main">
           <section className="stack-side-card" aria-label="Lager og containerstabel sett fra siden">
             <div className="stack-side-heading"><div><h3>Lageret sett fra siden</h3><p>{container.shortLabel} · utvendig L {container.length.toFixed(3)} × H {container.height.toFixed(3)} m</p></div><strong>{levelDetails.length} nivåer · {stackHeight.toFixed(3)} m</strong></div>
-            <div className="stack-elevation">
-              <div className="stack-elevation-plot">
-                {heightTicks.map((tick) => <div className="stack-height-tick" key={tick} style={{ bottom: `${(tick / roofHeight) * 100}%` }}><span>{tick} m</span></div>)}
-                <div className="stack-roof-line"><span>Tak</span></div>
-                <div className="stack-top-clearance" style={{ height: `${Math.min(100, (topClearance / roofHeight) * 100)}%` }}><span>{topClearance.toFixed(3)} m toppklaring</span></div>
-                <div className="stack-floor-line"><span>Gulv ±0,00</span></div>
-                <div className="stack-roof-height-dimension"><span>{roofHeight.toFixed(3)} m</span></div>
-                <div className="stack-column" style={{ height: `${(stackHeight / roofHeight) * 100}%`, aspectRatio: `${container.length} / ${stackHeight}` }}>
-                  {evaluatedLevels.map((level, index) => {
-                    const className = level.load?.shareKey || "empty";
-                    const levelFails = !level.ownPass || level.stackingPass === false || index >= allowedHeightLevels;
-                    return <article className={`stack-level ${className} ${levelFails ? "fails" : ""}`} key={`${level.loadKey}-${index}`} style={{ height: `${100 / levelDetails.length}%`, bottom: `${(index * 100) / levelDetails.length}%` }}>
-                      <StackLevelPayload load={level.load} quantity={level.quantity} capacity={level.capacity} container={container} spacing={packageSpacing} />
-                      <div><strong>Nivå {index + 1}{index === 0 ? " · bunn" : ""}</strong><span>{level.load ? `${level.quantity} × ${level.load.shortLabel} · L ${level.capacity.packing.itemLength.toFixed(2)} × H ${level.load.size.height.toFixed(2)} m` : "Tom container"}</span></div>
-                      <div><strong>{formatNumber(level.grossWeight)} kg</strong><span>over: {formatNumber(level.loadAbove)} kg</span></div>
-                    </article>;
-                  })}
-                  <div className="stack-length-dimension"><span>L {container.length.toFixed(3)} m</span></div>
-                  <div className="stack-container-height-dimension" style={{ height: `${100 / levelDetails.length}%` }}><span>H {container.height.toFixed(3)} m</span></div>
-                  <div className="stack-total-height-dimension"><span>Stabel {stackHeight.toFixed(3)} m</span></div>
-                </div>
-                <div className={`stack-roof-margin ${roofMargin < 0 ? "negative" : ""}`}>{roofMargin >= 0 ? `${roofMargin.toFixed(3)} m fri høyde` : `${Math.abs(roofMargin).toFixed(3)} m over takgrensen`}</div>
-              </div>
-            </div>
+            <StackView onMove={moveLevel} levels={evaluatedLevels} container={container} spacing={packageSpacing} roof={roofHeight} reserve={topClearance} limit={allowedHeightLevels}/>
+          <p className="stack-caption">Velg nivå for å se vekt og høydereserve. Sideopprisset viser første kolli i hver rad. Målene gjelder uten pall. Beslag og profiler er illustrasjoner.</p>
+          <p className="stack-caption">Geometrisk scenario. Prøvelast og antall nivåer må avklares for lagerbruk. Løft, gulvkapasitet og stabilitet er ikke vurdert.</p>
           </section>
 
           <section className="stack-metrics" aria-label="Nøkkeltall for stabelen">
             <article><span>Stabelhøyde</span><strong>{stackHeight.toFixed(3)} m</strong><small>Maks {allowedHeightLevels} nivåer ved valgt tak</small></article>
             <article><span>Samlet vekt</span><strong>{formatNumber(stackWeight)} kg</strong><small>inkludert tare for alle nivåer</small></article>
             <article className={baseLevel?.stackingPass === false ? "fails" : ""}><span>Last over bunnnivå</span><strong>{formatNumber(baseLevel?.loadAbove || 0)} kg</strong><small>{specs.stackingTestLoad > 0 ? `${formatNumber(baseLevel?.stackingMargin || 0)} kg margin mot testlast` : "stacking-testverdi mangler"}</small></article>
-            <article className={analysisPass ? "passes" : "fails"}><span>Samlet screening</span><strong>{analysisPass ? "Innenfor" : "Overskredet"}</strong><small>{!heightPass ? "Takhøyde" : !loadPass ? "Nyttelast / max gross / geometri" : !structuralPass ? "Stacking test load" : "Alle registrerte grenser"}</small></article>
+            <article className={analysisPass ? incomplete?"pending":"passes" : "fails"}><span>Samlet screening</span><strong>{analysisPass ? incomplete?"Uavklart":"Innenfor" : "Overskredet"}</strong><small>{!heightPass ? "Takhøyde" : !loadPass ? "Nyttelast / max gross / geometri" : !structuralPass ? "Stacking test load" : incomplete?"Kontroller grunnlag for stabling":"Alle registrerte grenser"}</small></article>
           </section>
 
           <section className="stack-level-editor">
@@ -1699,10 +1676,10 @@ function StackingAnalysis() {
                 <span><strong>{index + 1}</strong><small>{index === 0 ? "bunn" : index === evaluatedLevels.length - 1 ? "topp" : "mellom"}</small></span>
                 <span><select aria-label={`Lasttype nivå ${index + 1}`} value={level.loadKey} onChange={(event) => changeLevelLoad(index, event.target.value)}><option value="empty">Tom container</option>{Object.entries(loadTypes).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}</select><small>{level.load ? `Maks ${level.capacity.maxCount} stk · ${formatNumber(level.unitWeight)} kg/stk` : "Kun tarevekt"}</small></span>
                 <span><input aria-label={`Antall på nivå ${index + 1}`} type="number" min="0" max={level.capacity?.geometricCount || 0} value={level.quantity} disabled={!level.load} onChange={(event) => updateLevel(index, { quantity: Math.max(0, Math.round(Number(event.target.value) || 0)) })} /></span>
-                <span><strong>{formatNumber(level.payloadWeight)} kg</strong><small>{level.payloadPass ? "OK" : "over nyttelast"}</small></span>
-                <span><strong>{formatNumber(level.grossWeight)} kg</strong><small>{level.grossPass ? "OK" : "over max gross"}</small></span>
+                <span><strong>{formatNumber(level.payloadWeight)} kg</strong><small>{!specs.payload?"Ukjent grense":level.payloadPass ? "OK" : "over nyttelast"}</small></span>
+                <span><strong>{formatNumber(level.grossWeight)} kg</strong><small>{!specs.maxGross?"Ukjent grense":level.grossPass ? "OK" : "over max gross"}</small></span>
                 <span><strong>{formatNumber(level.loadAbove)} kg</strong><small>{level.stackingMargin === null ? "testverdi mangler" : `${formatNumber(level.stackingMargin)} kg margin`}</small></span>
-                <span><Badge type={!level.ownPass || level.stackingPass === false || index >= allowedHeightLevels ? "weight" : "none"}>{!level.geometricPass ? "For mange kolli" : !level.payloadPass ? "Nyttelast" : !level.grossPass ? "Max gross" : level.stackingPass === false ? "Testlast" : index >= allowedHeightLevels ? "Takhøyde" : "Innenfor"}</Badge></span>
+                <span><Badge type={!level.ownPass || level.stackingPass === false || index >= allowedHeightLevels ? "weight" : "none"}>{level.blocked?"Åpning":!level.geometricPass ? "For mange kolli" : !level.payloadPass ? "Nyttelast" : !level.grossPass ? "Max gross" : level.stackingPass === false ? "Testlast" : index >= allowedHeightLevels ? "Høyde / nivå" : incomplete?"Uavklart":"Innenfor"}</Badge></span>
                 <span className="stack-row-actions"><button type="button" aria-label={`Flytt nivå ${index + 1} ned`} disabled={index === 0} onClick={() => moveLevel(index, -1)}>↓</button><button type="button" aria-label={`Flytt nivå ${index + 1} opp`} disabled={index === evaluatedLevels.length - 1} onClick={() => moveLevel(index, 1)}>↑</button><button type="button" aria-label={`Fjern nivå ${index + 1}`} onClick={() => removeLevel(index)}>×</button></span>
               </div>
             ))}
@@ -1712,41 +1689,6 @@ function StackingAnalysis() {
         </div>
       </div>
     </section>
-  );
-}
-
-function StackLevelPayload({ load, quantity, capacity, container, spacing }) {
-  if (!load || quantity <= 0 || !capacity?.packing?.compatible) return <div className="stack-payload-visual empty" aria-hidden="true" />;
-  const { packing, verticalLayers } = capacity;
-  const rows = Math.max(1, packing.rows);
-  const cols = Math.max(1, packing.cols);
-  const slotsPerLayer = rows * cols;
-  const floorOffset = Math.max(0, (container.height - container.usableHeight) / 2);
-  const symbols = [];
-
-  for (let layer = 0; layer < Math.max(1, verticalLayers); layer += 1) {
-    const layerQuantity = Math.min(slotsPerLayer, Math.max(0, quantity - layer * slotsPerLayer));
-    if (layerQuantity <= 0) break;
-    const occupiedRows = Math.min(rows, Math.ceil(layerQuantity / cols));
-    const usedLength = occupiedRows * packing.itemLength + Math.max(0, occupiedRows - 1) * spacing;
-    const startLength = Math.max(0, (container.length - usedLength) / 2);
-    for (let row = 0; row < occupiedRows; row += 1) {
-      const depthCount = Math.min(cols, Math.max(0, layerQuantity - row * cols));
-      symbols.push({
-        key: `${layer}-${row}`,
-        depthCount,
-        left: ((startLength + row * (packing.itemLength + spacing)) / container.length) * 100,
-        bottom: ((floorOffset + layer * (load.size.height + spacing)) / container.height) * 100,
-        width: (packing.itemLength / container.length) * 100,
-        height: (load.size.height / container.height) * 100
-      });
-    }
-  }
-
-  return (
-    <div className={`stack-payload-visual ${load.shareKey}`} aria-hidden="true">
-      {symbols.map((symbol) => <i key={symbol.key} style={{ left: `${symbol.left}%`, bottom: `${symbol.bottom}%`, width: `${symbol.width}%`, height: `${symbol.height}%` }}>{symbol.depthCount > 1 && <em>×{symbol.depthCount}</em>}</i>)}
-    </div>
   );
 }
 
