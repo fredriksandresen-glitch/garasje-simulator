@@ -1,3 +1,4 @@
+import CraneStudy from './CraneStudy.jsx';
 import {planZones} from './planZones.mjs';
 import {reorderLevels} from './stackDrag.mjs';
 import {stackStatus} from './stackStatus.mjs';
@@ -482,7 +483,7 @@ function buildArchitecturalWarehouseReport(container, settings) {
 
 function App() {
   const [planningMode, setPlanningMode] = usePersistentState("planningMode", "study");
-  useEffect(()=>{if(window.location.hash==="#stableanalyse")setPlanningMode("stack")},[]);
+  useEffect(()=>{if(window.location.hash==="#kran")setPlanningMode("crane");else if(window.location.hash==="#stableanalyse")setPlanningMode("stack")},[]);
   return <Simulator key={planningMode==="ark"?"ark":"original"} planningMode={planningMode} setPlanningMode={setPlanningMode}/>;
 }
 function Simulator({planningMode,setPlanningMode}){
@@ -524,7 +525,7 @@ function Simulator({planningMode,setPlanningMode}){
   const [showConstraintMenu, setShowConstraintMenu] = useState(false);
 
   useEffect(() => {
-    if (!['study', 'custom', 'stack', 'ark'].includes(planningMode)) setPlanningMode("study");
+    if (!['study', 'custom', 'stack', 'ark', 'crane'].includes(planningMode)) setPlanningMode("study");
   }, [planningMode, setPlanningMode]);
 
   const selectedContainerKeys = selectedStudyContainers.filter((key) => Boolean(studyContainerOptions[key]));
@@ -821,9 +822,10 @@ function Simulator({planningMode,setPlanningMode}){
           <button type="button" className={planningMode === "study" ? "active" : ""} onClick={() => setPlanningMode("study")}>Containerstudie</button>
           <button type="button" className={planningMode === "custom" ? "active" : ""} disabled={!ark && selectedContainerKeys.length === 0} onClick={() => setPlanningMode("custom")}>Fri lastkombinasjon</button>
           <button type="button" className={planningMode === "stack" ? "active" : ""} onClick={() => setPlanningMode("stack")}>Stableanalyse</button>
+          <button type="button" className={planningMode==="crane"?"active":""} onClick={()=>setPlanningMode("crane")}>Kran og løfteåk</button>
         </nav>
 
-        {planningMode === "study" ? <ContainerStudy selectedContainerKeys={selectedContainerKeys} onToggleContainer={toggleStudyContainer} onContinue={() => setPlanningMode("custom")} /> : planningMode === "stack" ? <StackingAnalysis /> : <>
+        {planningMode==="crane"?<ThreeErrorBoundary resetKey="kran"><CraneStudy c={containerTypes.hardtop10hhbk2} room={arkRooms[0].width}/></ThreeErrorBoundary>:planningMode === "study" ? <ContainerStudy selectedContainerKeys={selectedContainerKeys} onToggleContainer={toggleStudyContainer} onContinue={() => setPlanningMode("custom")} /> : planningMode === "stack" ? <StackingAnalysis /> : <>
         <section className="summary-grid">
           <SummaryCard icon={<Warehouse />} label={ark?"Containerplasser · Lager 1 og 2":"Lagerkapasitet"} value={model.totalFloorSlots} unit="gulvplasser" />
           <SummaryCard icon={<Boxes />} label={ark?"Behov for containerplasser":"Blandet behov"} value={model.requiredFloorSlots} unit="gulvplasser" />
