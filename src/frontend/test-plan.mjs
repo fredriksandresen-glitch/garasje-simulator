@@ -24,3 +24,14 @@ const [a,b]=[0,1].map(index=>getPayloadStyle({load:{...box,fit:{footprint}},cont
 const start=containerRotated?'left':'top',size=containerRotated?'width':'height'
 assert.ok(parseFloat(b[start])-parseFloat(a[start])-parseFloat(a[size])>0)
 }
+import {planZones} from './src/planZones.mjs'
+const rooms=new Function('const separatorWidth=.5;'+s.slice(s.indexOf('const rooms = ['),s.indexOf('function rectanglesOverlap'))+';return rooms')()
+for(const includeMarkedAreas of [false,true])for(const useLager2Extension of [false,true]){
+ const zones=rooms.flatMap(r=>planZones({...r,includeMarkedAreas,useLager2Extension}))
+ assert.deepEqual(zones.map(z=>z.active),[includeMarkedAreas,includeMarkedAreas,includeMarkedAreas&&useLager2Extension,useLager2Extension])
+ const [,front,joint,pink]=zones
+ assert.equal(front.y+front.length,joint.y)
+ assert.equal(joint.x+joint.width,pink.x)
+ assert.equal(pink.x+pink.width,rooms[1].width)
+ console.log(includeMarkedAreas,useLager2Extension,joint.active)
+}

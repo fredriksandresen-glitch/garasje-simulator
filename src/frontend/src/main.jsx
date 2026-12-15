@@ -1,3 +1,4 @@
+import {planZones} from './planZones.mjs';
 import {reorderLevels} from './stackDrag.mjs';
 import {stackStatus} from './stackStatus.mjs';
 import StackView from './StackView.jsx';
@@ -1800,6 +1801,7 @@ function ArchitecturalPlan({ model, includeMarkedAreas, useLager2Extension }) {
           <div className="plan-measure horizontal overall-width"><span>Innvendig lagerbredde 34 200 mm</span></div></>:<PlanDimensions model={model} />}
         </div>
       </div>
+      {!model.ark&&<div className="zone-summary" aria-live="polite">{model.roomModels.flatMap(planZones).map(z=><span className={z.kind} key={z.key}><b>{z.label}</b> · {z.active?"Med i lagerarealet":"Utenfor lagerarealet"}</span>)}<small>Skråstreker betyr at feltet er stengt for stabling. Fellesfeltet er delen av forrommet i rosa felt. Det teller bare med når begge valg er på.</small></div>}
       <div className="room-totals">{model.roomModels.map(r=><div key={r.key}><strong>{r.label} · {r.floorSlots} plasser</strong><small>{r.width.toFixed(2)} × {r.displayLength.toFixed(3)} m · {r.blockedSlots.length} blokkert</small></div>)}{model.ark&&<div><strong>Lager 3 · {model.loose.placed.length} av {model.loose.requested} løse kasser</strong><small>{model.loose.enabled?"Uten containere · ett lag":"Utelatt"}</small></div>}</div>
       {model.ark&&<p className="loose-note">Lager 3 er for stålkasser som ikke passer i noen valgt container. Kjente åpninger og begge retninger kontrolleres. Ukjente åpninger må verifiseres. Løs plassering er en skisse, og krever egen godkjenning.</p>}
       <div className="slot-detail">{detail || "Pek på en plass for å se last og nivåer. Ledig plass i containeren er jevnt fordelt i skissen."}</div>
@@ -1852,7 +1854,7 @@ function PlanRoom({ room, model, setDetail }) {
           bottom: `${(room.wallClearance / room.displayLength) * 100}%`
         }}
       />
-      {(room.obstructions || []).map((obstruction) => (
+      {!model.ark ? planZones(room).map(z=><div key={z.key} className={`plan-zone ${z.kind} ${z.active?"zone-in":"zone-out"}`} title={z.label+" · "+(z.active?"Med i lagerarealet":"Utenfor lagerarealet")} style={{left:z.x/room.width*100+"%",bottom:z.y/room.displayLength*100+"%",width:z.width/room.width*100+"%",height:z.length/room.displayLength*100+"%"}}><span>{z.active?"Med":"Ute"}</span></div>) : (room.obstructions || []).map((obstruction) => (
         <div
           className={`room-obstruction ${room.includeMarkedAreas ? "included" : "excluded"}`}
           key={obstruction.key}
@@ -1879,7 +1881,7 @@ function PlanRoom({ room, model, setDetail }) {
           <span>Kjøregang<br />{room.transportAisle.width.toFixed(2)} m</span>
         </div>
       )}
-      {room.extension && (
+      {model.ark && room.extension && (
         <div
           className={`room-extension ${room.useLager2Extension ? "included" : "excluded"}`}
           style={{

@@ -55,3 +55,16 @@
 .loose-note{margin:12px 0;font-size:.85rem;line-height:1.5;color:#4e6070}
 .loose-aisle{position:absolute;top:0;bottom:0;background:#d9e4e8}
 .loose-room .loose-title{position:absolute;inset:0;display:grid;place-items:center;color:#71415e;padding:4px;font-size:12px}
+.plan-zone,.zone-summary span{--zone:#c69915;--tint:#fff4bf}
+.plan-zone.pink,.zone-summary .pink{--zone:#ad458b;--tint:#ffe2f4}
+.plan-zone.joint,.zone-summary .joint{--zone:#8152a0;--tint:#f0e5fb}
+.plan-zone{position:absolute;display:grid;place-items:center;pointer-events:none;z-index:1;box-shadow:inset 0 0 0 1px var(--zone);background:var(--tint)}
+.plan-zone.zone-out{z-index:4;background:repeating-linear-gradient(135deg,transparent 0 7px,#34445385 7px 10px),var(--tint)}
+.plan-zone span{font-size:11px;font-weight:800;color:#263542}
+.zone-summary{display:flex;flex-wrap:wrap;gap:7px;font-size:13px;color:#203745}
+.zone-summary span{padding:6px 9px;background:var(--tint);border-left:3px solid var(--zone);border-radius:4px}
+.zone-summary small{width:100%;font-size:12px;color:inherit}
+.plan-shell:not(.ark-layout) .container-footprint.slot-blocked{background:transparent;outline:1px dashed #925c44;outline-offset:-1px;box-shadow:none}
+@media(max-width:750px){.plan-zone span{font-size:9px}}
+
+.plan-zone.zone-out span{background:#fff;border:1px solid #596670;padding:2px 4px;border-radius:4px;font-weight:800;color:#263542}.plan-zone.zone-in span{display:none}
