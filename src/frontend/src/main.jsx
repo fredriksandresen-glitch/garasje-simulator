@@ -1802,7 +1802,7 @@ function ArchitecturalPlan({ model, includeMarkedAreas, useLager2Extension }) {
       </div>
       <div className="room-totals">{model.roomModels.map(r=><div key={r.key}><strong>{r.label} · {r.floorSlots} plasser</strong><small>{r.width.toFixed(2)} × {r.displayLength.toFixed(3)} m · {r.blockedSlots.length} blokkert</small></div>)}{model.ark&&<div><strong>Lager 3 · {model.loose.placed.length} av {model.loose.requested} løse kasser</strong><small>{model.loose.enabled?"Uten containere · ett lag":"Utelatt"}</small></div>}</div>
       {model.ark&&<p className="loose-note">Lager 3 er for stålkasser som ikke passer i noen valgt container. Kjente åpninger og begge retninger kontrolleres. Ukjente åpninger må verifiseres. Løs plassering er en skisse, og krever egen godkjenning.</p>}
-      <div className="slot-detail">{detail || "Pek på en plass for å se container, last og antall nivåer."}</div>
+      <div className="slot-detail">{detail || "Pek på en plass for å se last og nivåer. Ledig plass i containeren er jevnt fordelt i skissen."}</div>
       <div className="plan-legend">
         <span><i className="legend-storage" />Lagerareal</span>
         <span><i className="legend-container" />Container</span>
@@ -2042,39 +2042,18 @@ function buildRoomVisualSlots({ room, container, containerRotated, visualQueue, 
   return { slots, nextOffset };
 }
 
-function getPayloadStyle({ load, container, containerRotated, index }) {
-  const footprint = load.fit.footprint || {
-    width: load.size.width,
-    length: load.size.length,
-    cols: 1
-  };
-  const viewWidth = containerRotated ? container.usableLength : container.usableWidth;
-  const viewLength = containerRotated ? container.usableWidth : container.usableLength;
-  const itemWidth = containerRotated ? load.size.length : load.size.width;
-  const itemLength = containerRotated ? load.size.width : load.size.length;
-  const footprintWidth = containerRotated ? footprint.length : footprint.width;
-  const footprintLength = containerRotated ? footprint.width : footprint.length;
-  const widthPct = (itemWidth / viewWidth) * 100;
-  const heightPct = (itemLength / viewLength) * 100;
-  const cellWidthPct = (footprintWidth / viewWidth) * 100;
-  const cellHeightPct = (footprintLength / viewLength) * 100;
-  const cols = Math.max(1, footprint.cols);
-  const originalColumn = index % cols;
-  const originalRow = Math.floor(index / cols);
-  const column = containerRotated ? originalRow : originalColumn;
-  const row = containerRotated ? originalColumn : originalRow;
-  const centerX = column * cellWidthPct + cellWidthPct / 2;
-  const centerY = row * cellHeightPct + cellHeightPct / 2;
-  const left = centerX - widthPct / 2;
-  const top = centerY - heightPct / 2;
-  return {
-    left: `${left}%`,
-    top: `${top}%`,
-    width: `calc(${widthPct}% - 2px)`,
-    height: `calc(${heightPct}% - 2px)`,
-    transform: footprint.orientation === "rotated" ? "rotate(90deg)" : "none",
-    transformOrigin: "center"
-  };
+function getPayloadStyle({load,container,containerRotated,index}) {
+  const f=load.fit.footprint
+  const col=index%f.cols,row=Math.floor(index/f.cols)
+  // Centre the packing grid in the shell. Rotate physical axes before converting to percentages.
+  const gapX=Math.max(0,(container.usableWidth-f.cols*f.width)/(f.cols+1))
+  const gapY=Math.max(0,(container.usableLength-f.rows*f.length)/(f.rows+1))
+  const x=(container.width-container.usableWidth)/2+gapX+col*(f.width+gapX)
+  const y=(container.length-container.usableLength)/2+gapY+row*(f.length+gapY)
+  const pct=(v,total)=>100*v/total+"%"
+  return containerRotated
+    ? {left:pct(y,container.length),top:pct(x,container.width),width:pct(f.length,container.length),height:pct(f.width,container.width)}
+    : {left:pct(x,container.width),top:pct(y,container.length),width:pct(f.width,container.width),height:pct(f.length,container.length)}
 }
 
 function getLimitingConstraint({ fit, packingLimited, weightLimited, doseLimited, perContainer }) {

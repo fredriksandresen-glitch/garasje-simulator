@@ -45,7 +45,11 @@
 .ark-layout .plan-room{border-width:1px}
 .ark-layout .plan-room.lager3{background:#f9f6fa}
 @media(max-width:680px){.ark-layout .plan-canvas{padding:12px 12px 60px}}
-.plan-shell .container-footprint .payload-layer{inset:5% 29% 5% 4%}
+.plan-shell .container-footprint .payload-layer{inset:0}
+.plan-shell .plan-room,.plan-shell .container-footprint{border-width:0;box-shadow:inset 0 0 0 1px #59717b}
+.plan-shell .plan-room{padding:0}
+.plan-shell .container-label strong{font-size:8px;padding:1px;opacity:.86}
+.plan-shell .payload-symbol{box-sizing:border-box;border:0;box-shadow:inset 0 0 0 .75px #24394588}
 .ark-forroom.third.loose-room{display:block;background:#f9f3f8;overflow:hidden;border:1px solid #93718d}
 .loose-box{position:absolute;display:grid;place-items:center;font-size:clamp(9px,.78vw,12px);font-weight:700;border:1px solid #783465;color:#fff;background:#ac4388;border-radius:2px}
 .loose-note{margin:12px 0;font-size:.85rem;line-height:1.5;color:#4e6070}
